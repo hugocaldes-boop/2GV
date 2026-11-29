@@ -57,6 +57,10 @@ COMPETICOES_EUROPEIAS = {}
 
 JOGOS_AMOSTRA = 10      # últimos N jogos de cada equipa (casa / fora) para os golos esperados
 MIN_JOGOS = 10          # mínimo de jogos de cada equipa para analisar
+# Amostra pequena: se uma equipa tem menos de MIN_JOGOS jogos e NÃO é possível completar (ligas sem divisão vizinha,
+# como Holanda, Portugal, Bélgica, Escócia, Turquia, Grécia), analisa com os jogos que houver, desde que sejam pelo
+# menos MIN_JOGOS_MINIMO. O alerta assinala esses jogos com ⚠️. Põe 0 para desligar.
+MIN_JOGOS_MINIMO = 6
 FATOR_CASA = 0.05       # vantagem de casa (5%)
 
 # Equipas promovidas/despromovidas: se tiverem menos de MIN_JOGOS jogos na liga, completam-se os jogos
@@ -272,12 +276,17 @@ def analisar(hist, casa, fora, hoje, normalizar=None, liga=None):
     if COMPLETAR_COM_DIVISAO_VIZINHA and liga and (len(h) < MIN_JOGOS or len(a) < MIN_JOGOS):
         if len(h) < MIN_JOGOS:
             h, nota = completar(hist, liga, casa, True, hoje, h)
-            notas += [nota] if nota else []
+            notas += ["Histórico completado — " + nota] if nota else []
         if len(a) < MIN_JOGOS:
             a, nota = completar(hist, liga, fora, False, hoje, a)
-            notas += [nota] if nota else []
-    if len(h) < MIN_JOGOS or len(a) < MIN_JOGOS:
+            notas += ["Histórico completado — " + nota] if nota else []
+    minimo = MIN_JOGOS_MINIMO if 0 < MIN_JOGOS_MINIMO < MIN_JOGOS else MIN_JOGOS
+    if len(h) < minimo or len(a) < minimo:
         return None
+    if len(h) < MIN_JOGOS:
+        notas.append(f"Amostra pequena — {casa}: {len(h)} jogos em casa")
+    if len(a) < MIN_JOGOS:
+        notas.append(f"Amostra pequena — {fora}: {len(a)} jogos fora")
     h10, a10 = h.tail(JOGOS_AMOSTRA), a.tail(JOGOS_AMOSTRA)
     lam_c, lam_f = golos_esperados(
         hist.FTHG.mean(), hist.FTAG.mean(),
@@ -413,9 +422,10 @@ def motivo_ignorado(hist, casa, fora, hoje):
     h = hist[(hist.HomeTeam == casa) & (hist.Date < hoje)]
     a = hist[(hist.AwayTeam == fora) & (hist.Date < hoje)]
     partes = []
-    if len(h) < MIN_JOGOS:
+    limite = MIN_JOGOS_MINIMO if 0 < MIN_JOGOS_MINIMO < MIN_JOGOS else MIN_JOGOS
+    if len(h) < limite:
         partes.append(f"{casa}: {len(h)} jogos em casa" if len(h) else f"{casa}: sem jogos no histórico (nome diferente?)")
-    if len(a) < MIN_JOGOS:
+    if len(a) < limite:
         partes.append(f"{fora}: {len(a)} jogos fora" if len(a) else f"{fora}: sem jogos no histórico (nome diferente?)")
     return "; ".join(partes) or "sem dados suficientes"
 
@@ -467,11 +477,11 @@ def simular(liga, casa, fora, hoje):
     for norm in (False, True):
         r = analisar(hist, casa, fora, hoje, normalizar=norm, liga=liga)
         if r is None:
-            print(f"Jogo ignorado: {motivo_ignorado(hist, casa, fora, hoje)} (mínimo {MIN_JOGOS} jogos).")
+            print(f"Jogo ignorado: {motivo_ignorado(hist, casa, fora, hoje)} (mínimo {MIN_JOGOS_MINIMO if 0 < MIN_JOGOS_MINIMO < MIN_JOGOS else MIN_JOGOS} jogos).")
             return
         if not norm:
             for nota in r["notas"]:
-                print(f"HISTÓRICO COMPLETADO -> {nota} (golos reescalados)")
+                print(f"AVISO -> {nota}")
             lc, lf, n, d0, d1 = r["liga"]
             cm, cs, fm, fs = r["equipas"]
             print(f"\nLiga: {n} jogos ({d0:%d/%m/%Y} a {d1:%d/%m/%Y}) | média golos casa {lc:.2f}, fora {lf:.2f}")
@@ -575,7 +585,7 @@ def main():
     if por_dia:
         cab += " (" + ", ".join(f"{ {0: 'hoje', 1: 'amanhã'}.get((d - hoje).days, f'{d:%d/%m}') } {n}" for d, n in sorted(por_dia.items())) + ")"
     if analisados == 0:
-        texto = cab + "\nNenhum jogo analisado: o ficheiro de jogos ainda não tem jogos para estes dias (ou as equipas não têm 10 jogos de histórico)."
+        texto = cab + "\nNenhum jogo analisado: o ficheiro de jogos ainda não tem jogos para estes dias (ou as equipas não têm histórico suficiente)."
     elif not alertas:
         texto = cab + "\nNenhum jogo cumpre os critérios."
     else:
@@ -596,7 +606,7 @@ def main():
                     bloco += f"\n2GV real {r['p2gv']:.1%} (odd {odd(r['p2gv']):.2f})"
                 bloco += f"\nGolos esperados {r['lam_c']:.2f} - {r['lam_f']:.2f}"
                 if r.get("notas"):
-                    bloco += f"\n⚠️ Histórico completado: {'; '.join(r['notas'])}"
+                    bloco += "\n⚠️ " + " | ".join(r["notas"])
                 linhas.append(bloco)
         texto = "\n".join(linhas)
 
