@@ -198,6 +198,36 @@ def matriz(lam_c, lam_f, freq_baixos, normalizar=True):
     return M, beta
 
 
+def prob_2gv(lam_c, lam_f, nmax=16):
+    """Probabilidade do 2GV REAL: alguma equipa chega a ter 2 golos de vantagem e depois perde essa vantagem
+    (a diferença passa de 2 para 1, seja por golo sofrido, empate ou reviravolta).
+    Pressupostos: golos a ritmo constante; cada golo é da casa com prob. lam_c/(lam_c+lam_f)."""
+    p = lam_c / (lam_c + lam_f)
+    lam = lam_c + lam_f
+    off = nmax + 2
+    vivo = np.zeros(2 * off + 1)       # prob. por diferença de golos, sem 2GV ainda
+    vivo[off] = 1.0
+    feito = 0.0                         # prob. de já ter havido 2GV
+    total = 0.0
+    for n in range(nmax + 1):
+        total += exp(-lam) * lam ** n / factorial(n) * feito
+        novo = np.zeros_like(vivo)
+        for m in range(-n - 1, n + 2):
+            a = vivo[m + off]
+            if a == 0.0:
+                continue
+            if m == -2:                 # visitante ganhava por 2 e a casa marca
+                feito += a * p
+            else:
+                novo[m + 1 + off] += a * p
+            if m == 2:                  # casa ganhava por 2 e o visitante marca
+                feito += a * (1 - p)
+            else:
+                novo[m - 1 + off] += a * (1 - p)
+        vivo = novo
+    return total
+
+
 def metricas(M):
     btts = M[1:, 1:].sum()
     raros = sum(M[s] for s in RAROS)
@@ -258,7 +288,7 @@ def analisar(hist, casa, fora, hoje, normalizar=None, liga=None):
     M, beta = matriz(lam_c, lam_f, freq, normalizar)
     btts, raros = metricas(M)
     return {"lam_c": lam_c, "lam_f": lam_f, "beta": beta, "freq": freq,
-            "btts": btts, "raros": raros, "soma": M.sum(),
+            "btts": btts, "raros": raros, "p2gv": prob_2gv(lam_c, lam_f), "soma": M.sum(),
             "liga": (hist.FTHG.mean(), hist.FTAG.mean(), len(hist), hist.Date.min(), hist.Date.max()),
             "equipas": (h10.FTHG.mean(), h10.FTAG.mean(), a10.FTAG.mean(), a10.FTHG.mean()),
             "h10": h10, "a10": a10, "notas": notas}
@@ -452,7 +482,7 @@ def simular(liga, casa, fora, hoje):
         print(f"\n--- {'NORMALIZADO (β automático)' if norm else 'SEM normalizar (β=1, como na folha)'} ---")
         print(f"Golos esperados: {r['lam_c']:.2f} - {r['lam_f']:.2f} | β={r['beta']:.3f} | soma da matriz={r['soma']:.2%}")
         print("Frequências 0-0/1-0/0-1/1-1:", {f"{k[0]}-{k[1]}": f"{v:.2%}" for k, v in r["freq"].items()})
-        print(f"BTTS={r['btts']:.1%}  Raros={r['raros']:.2%}")
+        print(f"BTTS={r['btts']:.1%}  Raros={r['raros']:.2%}  2GV real={r['p2gv']:.1%}")
 
 
 def simular_euro(casa, fora, hoje):
@@ -559,11 +589,15 @@ def main():
             linhas.append(f"\n📅 {nome_dia(d, hoje) if d is not None else 'Data desconhecida'} — {len(lista)} alerta(s)")
             for liga, j, r in sorted(lista, key=lambda x: (str(x[1].get("Time", "")) or "99:99", -x[2]["raros"])):
                 etiqueta = f"{nome_dia(d, hoje, curto=True)} " if d is not None else ""
-                linhas.append(f"\n{nome_liga(liga)} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
-                              f"BTTS {r['btts']:.1%} (odd {odd(r['btts']):.2f}) | "
-                              f"Raros {r['raros']:.1%} (odd {odd(r['raros']):.2f})\n"
-                              f"Golos esperados {r['lam_c']:.2f} - {r['lam_f']:.2f}"
-                              + (f"\n⚠️ Histórico completado: {'; '.join(r['notas'])}" if r.get("notas") else ""))
+                bloco = (f"\n{nome_liga(liga)} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
+                         f"BTTS {r['btts']:.1%} (odd {odd(r['btts']):.2f}) | "
+                         f"Resultados raros {r['raros']:.1%} (odd {odd(r['raros']):.2f})")
+                if r.get("p2gv"):
+                    bloco += f"\n2GV real {r['p2gv']:.1%} (odd {odd(r['p2gv']):.2f})"
+                bloco += f"\nGolos esperados {r['lam_c']:.2f} - {r['lam_f']:.2f}"
+                if r.get("notas"):
+                    bloco += f"\n⚠️ Histórico completado: {'; '.join(r['notas'])}"
+                linhas.append(bloco)
         texto = "\n".join(linhas)
 
     for j, motivo in ignorados:      # só no registo do workflow; não vai para o alerta
