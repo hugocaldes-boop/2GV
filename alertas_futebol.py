@@ -37,16 +37,14 @@ import pandas as pd
 import requests
 
 # ============================ CONFIGURAÇÃO ============================
-LIGAS = {
-    "E0": "Premier League", "E1": "Championship",
-    "SP1": "La Liga", "SP2": "La Liga 2",
-    "D1": "Bundesliga", "D2": "2. Bundesliga",
-    "I1": "Serie A", "I2": "Serie B",
-    "F1": "Ligue 1", "F2": "Ligue 2",
-    "N1": "Eredivisie", "P1": "Liga Portugal",
-    "B1": "Liga Belga", "SC0": "Scottish Premiership",
+LIGAS = {   # primeiras divisões + 2. Bundesliga (as outras segundas divisões foram retiradas do filtro)
+    "E0": "Premier League", "SP1": "La Liga", "D1": "Bundesliga", "D2": "2. Bundesliga", "I1": "Serie A", "F1": "Ligue 1",
+    "N1": "Eredivisie", "P1": "Liga Portugal", "B1": "Liga Belga", "SC0": "Scottish Premiership",
     "T1": "Süper Lig", "G1": "Super League Grécia",
 }
+# Divisões vizinhas: usadas SÓ para completar o histórico de equipas promovidas/despromovidas (não geram alertas)
+NOMES_DIVISOES = {"E1": "Championship", "E2": "League One", "SP2": "La Liga 2", "D1": "Bundesliga",
+                  "I2": "Serie B", "F2": "Ligue 2"}
 
 # Ligas "extra" (MLS, Brasileirão): DESLIGADAS. Para ativar, troca por:
 #   {"MLS": {"nome": "MLS", "ficheiro": "USA", "pais": "USA", "liga": "MLS"},
@@ -66,8 +64,7 @@ FATOR_CASA = 0.05       # vantagem de casa (5%)
 # Equipas com histórico completo NÃO são afetadas. Põe False para desligar.
 COMPLETAR_COM_DIVISAO_VIZINHA = True
 MIN_JOGOS_LIGA = 4      # mínimo de jogos na liga atual (nesse campo) para poder completar
-VIZINHAS = {"E0": ["E1"], "E1": ["E0", "E2"], "SP1": ["SP2"], "SP2": ["SP1"], "D1": ["D2"], "D2": ["D1"],
-            "I1": ["I2"], "I2": ["I1"], "F1": ["F2"], "F2": ["F1"]}
+VIZINHAS = {"E0": ["E1"], "SP1": ["SP2"], "D1": ["D2"], "D2": ["D1"], "I1": ["I2"], "F1": ["F2"]}
 MAX_GOLOS = 10
 
 LIM_BTTS = 0.65         # BTTS >= 65%
@@ -231,7 +228,7 @@ def completar(hist, liga, equipa, em_casa, hoje, atuais):
             continue
         extra["FTHG"] = extra.FTHG * (hist.FTHG.mean() / hv.FTHG.mean())
         extra["FTAG"] = extra.FTAG * (hist.FTAG.mean() / hv.FTAG.mean())
-        nome = nome_liga(viz) if viz in LIGAS else viz
+        nome = NOMES_DIVISOES.get(viz, viz)
         return pd.concat([extra, atuais]), f"{equipa}: {len(atuais)} jogos na liga + {len(extra)} da {nome}"
     return atuais, None
 
