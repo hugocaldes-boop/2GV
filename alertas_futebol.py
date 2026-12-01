@@ -14,6 +14,7 @@ Replica o "Modelo de Poisson simplificado corrigido" da folha Google Sheets:
 Uso:
   python alertas_futebol.py                          # corre os jogos de hoje e envia para o Telegram
   python alertas_futebol.py --sem-telegram           # só imprime
+  python alertas_futebol.py --auto                   # modo agendado: só envia quando faz sentido (ver ATRASO/HORA abaixo)
   python alertas_futebol.py --simular SP1 Barcelona Villarreal   # um jogo à escolha (para validar com a folha)
   python alertas_futebol.py --simular MLS "Inter Miami" "Columbus Crew"   # MLS e BRA (Brasileirão); nomes com espaços entre aspas
 
@@ -25,6 +26,7 @@ Opcional (competições europeias): FOOTBALL_DATA_API_KEY (chave gratuita de foo
 import argparse
 import difflib
 import io
+import json
 import os
 import time
 import re
@@ -83,6 +85,14 @@ BAIXOS = [(0, 0), (1, 0), (0, 1), (1, 1)]
 
 DIAS_A_FRENTE = 1       # 0 = só jogos de hoje; 1 = hoje e amanhã
 ENVIAR_SE_VAZIO = True  # envia mensagem mesmo sem jogos que cumpram os critérios
+
+# Modo --auto (execuções agendadas de 20 em 20 minutos): o football-data.co.uk não tem hora fixa de atualização,
+# por isso o bot deteta quando o ficheiro de jogos muda e envia ATRASO_APOS_ATUALIZACAO_MIN minutos depois.
+# Nos dias sem atualização envia um alerta diário à HORA_ALERTA_DIARIO (hora do Reino Unido).
+ATRASO_APOS_ATUALIZACAO_MIN = 30
+HORA_ALERTA_DIARIO = "11:00"
+URL_PAGINA_JOGOS = "https://www.football-data.co.uk/matches.php"
+FICHEIRO_ESTADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "estado.json")
 URL_FIXTURES = "https://www.football-data.co.uk/fixtures.csv"
 URL_LIGA = "https://www.football-data.co.uk/mmz4281/{epoca}/{liga}.csv"
 URL_FIXTURES_EXTRA = "https://www.football-data.co.uk/new_league_fixtures.csv"
@@ -451,6 +461,47 @@ def odd(p):
     return 1 / p if p > 0 else float("inf")
 
 
+def ultima_atualizacao_ficheiro():
+    """Hora (Reino Unido) a que o football-data.co.uk carregou o fixtures.csv, lida da página de jogos."""
+    for _ in range(3):
+        try:
+            r = requests.get(URL_PAGINA_JOGOS, timeout=45)
+            if r.status_code == 200:
+                m_ = re.search(r"Latest fixtures uploaded:\s*(\d{2}/\d{2}/\d{2})\s+(\d{2}:\d{2})", r.text)
+                if m_:
+                    t = pd.to_datetime(f"{m_.group(1)} {m_.group(2)}", format="%d/%m/%y %H:%M")
+                    return t.tz_localize("Europe/London", ambiguous=True, nonexistent="shift_forward")
+                return None
+        except requests.RequestException as e:
+            print(f"AVISO: {type(e).__name__} ao ler a hora de atualização")
+        time.sleep(5)
+    return None
+
+
+def ler_estado():
+    try:
+        with open(FICHEIRO_ESTADO, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def guardar_estado(estado):
+    with open(FICHEIRO_ESTADO, "w", encoding="utf-8") as f:
+        json.dump(estado, f, indent=1)
+
+
+def decidir_envio(agora, upload, estado):
+    """Decide se esta execução agendada deve enviar o alerta. Devolve (enviar, motivo)."""
+    if upload is not None and estado.get("ultimo_upload") != upload.isoformat():
+        if agora >= upload + pd.Timedelta(minutes=ATRASO_APOS_ATUALIZACAO_MIN):
+            return True, f"ficheiro atualizado às {upload:%H:%M} (UK)"
+        return False, f"ficheiro atualizado às {upload:%H:%M} (UK); a aguardar {ATRASO_APOS_ATUALIZACAO_MIN} min"
+    if estado.get("ultimo_envio") != f"{agora:%Y-%m-%d}" and f"{agora:%H:%M}" >= HORA_ALERTA_DIARIO:
+        return True, "alerta diário"
+    return False, "nada a enviar agora"
+
+
 def enviar_telegram(texto):
     token, chat = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if not token or not chat:
@@ -513,9 +564,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--simular", nargs=3, metavar=("LIGA", "CASA", "FORA"))
     ap.add_argument("--simular-euro", nargs=2, metavar=("CASA", "FORA"))
+    ap.add_argument("--auto", action="store_true")
     ap.add_argument("--sem-telegram", action="store_true")
     args = ap.parse_args()
     hoje = pd.Timestamp(date.today())
+
+    estado, upload = {}, None
+    if args.auto:
+        agora = pd.Timestamp.now(tz="Europe/London")
+        upload = ultima_atualizacao_ficheiro()
+        estado = ler_estado()
+        enviar, motivo = decidir_envio(agora, upload, estado)
+        print(f"[auto] {agora:%d/%m %H:%M} (UK) | ficheiro: {upload.strftime('%d/%m %H:%M') if upload is not None else 'desconhecido'} | {motivo}")
+        if not enviar:
+            return
 
     if args.simular:
         simular(*args.simular, hoje)
@@ -619,6 +681,11 @@ def main():
     print(texto)
     if not args.sem_telegram and (alertas or ENVIAR_SE_VAZIO):
         enviar_telegram(texto)
+    if args.auto:
+        if upload is not None:
+            estado["ultimo_upload"] = upload.isoformat()
+        estado["ultimo_envio"] = f"{agora:%Y-%m-%d}"
+        guardar_estado(estado)
 
 
 if __name__ == "__main__":
