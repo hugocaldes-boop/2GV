@@ -86,11 +86,18 @@ BAIXOS = [(0, 0), (1, 0), (0, 1), (1, 1)]
 DIAS_A_FRENTE = 1       # 0 = só jogos de hoje; 1 = hoje e amanhã
 ENVIAR_SE_VAZIO = True  # envia mensagem mesmo sem jogos que cumpram os critérios
 
-# Modo --auto (execuções agendadas de 20 em 20 minutos): o football-data.co.uk não tem hora fixa de atualização,
-# por isso o bot deteta quando o ficheiro de jogos muda e envia ATRASO_APOS_ATUALIZACAO_MIN minutos depois.
-# Nos dias sem atualização envia um alerta diário à HORA_ALERTA_DIARIO (hora do Reino Unido).
-ATRASO_APOS_ATUALIZACAO_MIN = 30
-HORA_ALERTA_DIARIO = "11:00"
+# Modo --auto (execuções agendadas de 5 em 5 minutos). O football-data.co.uk atualiza o ficheiro de jogos algumas
+# vezes por semana, sem hora fixa. Regras (horas do Reino Unido):
+#  - DIAS DE ATUALIZAÇÃO: envia ATRASO_APOS_ATUALIZACAO_MIN minutos depois de o site atualizar (e só então);
+#    se o site não atualizar até PRAZO_SEM_ATUALIZACAO, envia nessa hora com os dados que houver.
+#  - RESTANTES DIAS: envia à HORA_ALERTA_DIARIO.
+# Os dias de atualização são aprendidos sozinhos a partir do histórico de atualizações (últimos 28 dias).
+# Para os fixar à mão, usa por exemplo DIAS_ATUALIZACAO = [2, 4] (0 = segunda ... 6 = domingo).
+ATRASO_APOS_ATUALIZACAO_MIN = 10
+HORA_ALERTA_DIARIO = "08:00"
+PRAZO_SEM_ATUALIZACAO = "18:00"
+DIAS_ATUALIZACAO = None
+SEMENTE_UPLOADS = ["2026-11-25T09:32:00+00:00", "2026-11-27T10:25:00+00:00"]   # atualizações já observadas (quarta e sexta)
 URL_PAGINA_JOGOS = "https://www.football-data.co.uk/matches.php"
 FICHEIRO_ESTADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "estado.json")
 URL_FIXTURES = "https://www.football-data.co.uk/fixtures.csv"
@@ -491,15 +498,44 @@ def guardar_estado(estado):
         json.dump(estado, f, indent=1)
 
 
+def registar_upload(estado, upload):
+    """Guarda a atualização no histórico (usado para aprender os dias de atualização do site)."""
+    hist = estado.setdefault("historico_uploads", list(SEMENTE_UPLOADS))
+    if upload.isoformat() not in hist:
+        hist.append(upload.isoformat())
+    estado["historico_uploads"] = hist[-20:]
+    estado["ultimo_upload"] = upload.isoformat()
+
+
+def dias_de_atualizacao(agora, estado):
+    """Dias da semana (0 = segunda) em que o site costuma atualizar o ficheiro."""
+    if DIAS_ATUALIZACAO is not None:
+        return set(DIAS_ATUALIZACAO)
+    limite = agora - pd.Timedelta(days=28)
+    dias = set()
+    for t in estado.get("historico_uploads", SEMENTE_UPLOADS):
+        t = pd.Timestamp(t).tz_convert("Europe/London")
+        if t >= limite:
+            dias.add(t.weekday())
+    return dias
+
+
 def decidir_envio(agora, upload, estado):
     """Decide se esta execução agendada deve enviar o alerta. Devolve (enviar, motivo)."""
-    if upload is not None and estado.get("ultimo_upload") != upload.isoformat():
+    hoje_str, hhmm = f"{agora:%Y-%m-%d}", f"{agora:%H:%M}"
+    if upload is not None and estado.get("ultimo_upload") != upload.isoformat() and upload.date() == agora.date():
         if agora >= upload + pd.Timedelta(minutes=ATRASO_APOS_ATUALIZACAO_MIN):
-            return True, f"ficheiro atualizado às {upload:%H:%M} (UK)"
-        return False, f"ficheiro atualizado às {upload:%H:%M} (UK); a aguardar {ATRASO_APOS_ATUALIZACAO_MIN} min"
-    if estado.get("ultimo_envio") != f"{agora:%Y-%m-%d}" and f"{agora:%H:%M}" >= HORA_ALERTA_DIARIO:
+            return True, f"site atualizado às {upload:%H:%M} (UK)"
+        return False, f"site atualizado às {upload:%H:%M} (UK); a aguardar {ATRASO_APOS_ATUALIZACAO_MIN} min"
+    if estado.get("ultimo_envio") == hoje_str:
+        return False, "já enviado hoje"
+    if agora.weekday() in dias_de_atualizacao(agora, estado):
+        if hhmm >= PRAZO_SEM_ATUALIZACAO:
+            return True, "dia de atualização, mas o site não atualizou até ao prazo"
+        return False, "dia de atualização: a aguardar o site"
+    if hhmm >= HORA_ALERTA_DIARIO:
         return True, "alerta diário"
-    return False, "nada a enviar agora"
+    return False, f"a aguardar as {HORA_ALERTA_DIARIO} (UK)"
 
 
 def enviar_telegram(texto):
@@ -574,6 +610,8 @@ def main():
         agora = pd.Timestamp.now(tz="Europe/London")
         upload = ultima_atualizacao_ficheiro()
         estado = ler_estado()
+        if upload is not None and estado.get("ultimo_upload") != upload.isoformat() and upload.date() < agora.date():
+            registar_upload(estado, upload)       # atualização de um dia anterior: só aprende, não envia
         enviar, motivo = decidir_envio(agora, upload, estado)
         print(f"[auto] {agora:%d/%m %H:%M} (UK) | ficheiro: {upload.strftime('%d/%m %H:%M') if upload is not None else 'desconhecido'} | {motivo}")
         if not enviar:
@@ -683,7 +721,7 @@ def main():
         enviar_telegram(texto)
     if args.auto:
         if upload is not None:
-            estado["ultimo_upload"] = upload.isoformat()
+            registar_upload(estado, upload)
         estado["ultimo_envio"] = f"{agora:%Y-%m-%d}"
         guardar_estado(estado)
 
