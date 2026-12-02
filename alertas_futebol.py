@@ -681,34 +681,44 @@ def main():
                 if cumpre(r):
                     alertas.append((cod, pd.Series(j), r))
 
-    cab = f"⚽ Alertas {hoje:%d/%m/%Y} — {analisados} jogos analisados"
-    if por_dia:
-        cab += " (" + ", ".join(f"{ {0: 'hoje', 1: 'amanhã'}.get((d - hoje).days, f'{d:%d/%m}') } {n}" for d, n in sorted(por_dia.items())) + ")"
-    if analisados == 0:
-        texto = cab + "\nNenhum jogo analisado: o ficheiro de jogos ainda não tem jogos para estes dias (ou as equipas não têm histórico suficiente)."
-    elif not alertas:
-        texto = cab + "\nNenhum jogo cumpre os critérios."
-    else:
-        linhas = [cab, f"Critérios: BTTS ≥ {LIM_BTTS:.0%} {'e' if EXIGIR_AMBOS else 'ou'} raros ≥ {LIM_RAROS:.0%}"]
-        dias = sorted({j.get("Date") for _, j, _ in alertas if pd.notna(j.get("Date"))})
-        grupos = [(d, [a for a in alertas if a[1].get("Date") == d]) for d in dias]
-        grupos += [(None, [a for a in alertas if pd.isna(a[1].get("Date"))])]
-        for d, lista in grupos:
-            if not lista:
-                continue
-            linhas.append(f"\n📅 {nome_dia(d, hoje) if d is not None else 'Data desconhecida'} — {len(lista)} alerta(s)")
-            for liga, j, r in sorted(lista, key=lambda x: (str(x[1].get("Time", "")) or "99:99", -x[2]["raros"])):
-                etiqueta = f"{nome_dia(d, hoje, curto=True)} " if d is not None else ""
-                bloco = (f"\n{nome_liga(liga)} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
-                         f"BTTS {r['btts']:.1%} (odd {odd(r['btts']):.2f}) | "
-                         f"Resultados raros {r['raros']:.1%} (odd {odd(r['raros']):.2f})")
-                if r.get("p2gv"):
-                    bloco += f"\n2GV real {r['p2gv']:.1%} (odd {odd(r['p2gv']):.2f})"
-                bloco += f"\nGolos esperados {r['lam_c']:.2f} - {r['lam_f']:.2f}"
-                if r.get("notas"):
-                    bloco += "\n⚠️ " + " | ".join(r["notas"])
-                linhas.append(bloco)
-        texto = "\n".join(linhas)
+    # resumo por dia: jogos no ficheiro, analisados e que entraram no filtro
+    pl = lambda n: f"{n} jogo" if n == 1 else f"{n} jogos"
+    no_ficheiro = fx.groupby(fx.Date.dt.normalize()).size()
+    linhas = [f"⚽ Alertas {hoje:%d/%m/%Y} — {pl(analisados)} analisado{'' if analisados == 1 else 's'}, {len(alertas)} no filtro",
+              f"Critérios: BTTS ≥ {LIM_BTTS:.0%} {'e' if EXIGIR_AMBOS else 'ou'} raros ≥ {LIM_RAROS:.0%}"]
+
+    def bloco_jogo(liga, j, r, d):
+        etiqueta = f"{nome_dia(d, hoje, curto=True)} " if d is not None else ""
+        bloco = (f"\n{nome_liga(liga)} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
+                 f"BTTS {r['btts']:.1%} (odd {odd(r['btts']):.2f}) | "
+                 f"Resultados raros {r['raros']:.1%} (odd {odd(r['raros']):.2f})")
+        if r.get("p2gv"):
+            bloco += f"\n2GV real {r['p2gv']:.1%} (odd {odd(r['p2gv']):.2f})"
+        bloco += f"\nGolos esperados {r['lam_c']:.2f} - {r['lam_f']:.2f}"
+        if r.get("notas"):
+            bloco += "\n⚠️ " + " | ".join(r["notas"])
+        return bloco
+
+    ordem = lambda x: (str(x[1].get("Time", "")) or "99:99", -x[2]["raros"])
+    for k in range(DIAS_A_FRENTE + 1):
+        d = hoje + pd.Timedelta(days=k)
+        n_fx, n_an = int(no_ficheiro.get(d, 0)), por_dia.get(d, 0)
+        lista = sorted([a_ for a_ in alertas if a_[1].get("Date") == d], key=ordem)
+        titulo = f"\n📅 {nome_dia(d, hoje)}:"
+        if n_fx == 0:
+            linhas.append(f"{titulo} sem jogos no ficheiro do site (ainda não atualizado, ou sem jogos nas ligas seguidas).")
+        elif n_an == 0:
+            linhas.append(f"{titulo} {pl(n_fx)} no ficheiro, nenhum analisado (histórico insuficiente).")
+        elif not lista:
+            linhas.append(f"{titulo} {pl(n_an)} analisado{'' if n_an == 1 else 's'}, nenhum entrou no filtro.")
+        else:
+            linhas.append(f"{titulo} {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {'1 entrou' if len(lista) == 1 else f'{len(lista)} entraram'} no filtro.")
+            linhas += [bloco_jogo(liga, j, r, d) for liga, j, r in lista]
+    outros = sorted([a_ for a_ in alertas if pd.isna(a_[1].get("Date"))], key=ordem)
+    if outros:
+        linhas.append("\n📅 Data desconhecida:")
+        linhas += [bloco_jogo(liga, j, r, None) for liga, j, r in outros]
+    texto = "\n".join(linhas)
 
     for j, motivo in ignorados:      # só no registo do workflow; não vai para o alerta
         print(f"IGNORADO: {j.HomeTeam} vs {j.AwayTeam} ({motivo})")
