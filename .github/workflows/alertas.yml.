@@ -2,7 +2,7 @@ name: Alertas futebol
 
 on:
   schedule:
-    - cron: "*/20 8-18 * * *"   # de 20 em 20 minutos entre as 08:00 e as 18:59 UTC; o script decide se envia
+    - cron: "*/5 7-18 * * *"    # de 5 em 5 minutos entre as 07:00 e as 18:59 UTC; o script decide se envia
   workflow_dispatch:             # execução manual: envia sempre
 
 permissions:
@@ -15,6 +15,7 @@ concurrency:
 jobs:
   alertas:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
