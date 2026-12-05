@@ -220,32 +220,30 @@ def matriz(lam_c, lam_f, freq_baixos, normalizar=True):
 
 
 def prob_2gv(lam_c, lam_f, nmax=16):
-    """Probabilidade do 2GV REAL: alguma equipa chega a ter 2 golos de vantagem e depois perde essa vantagem
-    (a diferença passa de 2 para 1, seja por golo sofrido, empate ou reviravolta).
+    """Probabilidade do 2GV REAL: alguma equipa chega a ter 2 ou mais golos de vantagem e depois se deixa
+    empatar ou até perder (a diferença volta a 0 ou passa para o outro lado).
     Pressupostos: golos a ritmo constante; cada golo é da casa com prob. lam_c/(lam_c+lam_f)."""
     p = lam_c / (lam_c + lam_f)
     lam = lam_c + lam_f
-    off = nmax + 2
-    vivo = np.zeros(2 * off + 1)       # prob. por diferença de golos, sem 2GV ainda
-    vivo[off] = 1.0
-    feito = 0.0                         # prob. de já ter havido 2GV
+    estado = {(0, 0): 1.0}      # (diferença de golos, armado: 0 = ninguém esteve a +2; 1 = casa; -1 = fora)
+    feito = 0.0                 # prob. de já ter havido 2GV
     total = 0.0
     for n in range(nmax + 1):
         total += exp(-lam) * lam ** n / factorial(n) * feito
-        novo = np.zeros_like(vivo)
-        for m in range(-n - 1, n + 2):
-            a = vivo[m + off]
-            if a == 0.0:
-                continue
-            if m == -2:                 # visitante ganhava por 2 e a casa marca
-                feito += a * p
-            else:
-                novo[m + 1 + off] += a * p
-            if m == 2:                  # casa ganhava por 2 e o visitante marca
-                feito += a * (1 - p)
-            else:
-                novo[m - 1 + off] += a * (1 - p)
-        vivo = novo
+        novo = {}
+        for (m, arm), pr in estado.items():
+            for nm, q in ((m + 1, p), (m - 1, 1 - p)):
+                a_ = arm
+                if a_ == 0:
+                    if nm >= 2:
+                        a_ = 1
+                    elif nm <= -2:
+                        a_ = -1
+                if (a_ == 1 and nm <= 0) or (a_ == -1 and nm >= 0):
+                    feito += pr * q
+                else:
+                    novo[(nm, a_)] = novo.get((nm, a_), 0.0) + pr * q
+        estado = novo
     return total
 
 
