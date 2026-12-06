@@ -20,6 +20,10 @@ Uso:
 
   python alertas_futebol.py --simular-euro "FC Barcelona" "Paris Saint-Germain FC"   # jogo europeu (nomes como na API)
 
+Cada jogo analisado é guardado em historico_jogos.csv (previsões, jogo ainda por realizar; o resultado final é
+preenchido automaticamente nas execuções seguintes). Mostra também golos esperados "ancorados no mercado"
+(odds de 1X2 e mais/menos 2,5 golos do próprio fixtures.csv).
+
 Variáveis de ambiente: TELEGRAM_TOKEN, TELEGRAM_CHAT_ID
 Opcional (competições europeias): FOOTBALL_DATA_API_KEY (chave gratuita de football-data.org)
 """
@@ -100,6 +104,11 @@ DIAS_ATUALIZACAO = None
 SEMENTE_UPLOADS = ["2026-11-25T09:32:00+00:00", "2026-11-27T10:25:00+00:00"]   # atualizações já observadas (quarta e sexta)
 URL_PAGINA_JOGOS = "https://www.football-data.co.uk/matches.php"
 FICHEIRO_ESTADO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "estado.json")
+FICHEIRO_HISTORICO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "historico_jogos.csv")
+COLUNAS_HISTORICO = ["data_jogo", "hora", "liga", "casa", "fora", "analisado_em", "entrou_filtro",
+                     "btts", "raros9", "p2gv", "lam_c", "lam_f",
+                     "m_lam_c", "m_lam_f", "m_btts", "m_raros9", "m_p2gv", "aviso",
+                     "resultado", "btts_ocorreu", "raros9_ocorreu", "gv_ocorreu", "sequencia"]
 URL_FIXTURES = "https://www.football-data.co.uk/fixtures.csv"
 URL_LIGA = "https://www.football-data.co.uk/mmz4281/{epoca}/{liga}.csv"
 URL_FIXTURES_EXTRA = "https://www.football-data.co.uk/new_league_fixtures.csv"
@@ -247,6 +256,50 @@ def prob_2gv(lam_c, lam_f, nmax=16):
     return total
 
 
+def _probs_1x2(lc, lf):
+    P = np.outer(pmf(lc), pmf(lf))
+    return np.tril(P, -1).sum(), np.trace(P), np.triu(P, 1).sum()       # casa, empate, fora
+
+
+def lambdas_mercado(j):
+    """Golos esperados implícitos nas odds do fixtures.csv: o total vem do mais/menos 2,5 golos e a repartição
+    entre casa e fora do 1X2 (margem das casas removida). Devolve (lam_casa, lam_fora) ou None se faltarem odds."""
+    def num(*cols):
+        for c in cols:
+            try:
+                v = float(j.get(c))
+            except (TypeError, ValueError):
+                continue
+            if v > 1.0:
+                return v
+        return None
+    h, d, a = num("AvgH", "B365H"), num("AvgD", "B365D"), num("AvgA", "B365A")
+    o, u = num("Avg>2.5", "B365>2.5"), num("Avg<2.5", "B365<2.5")
+    if None in (h, d, a, o, u):
+        return None
+    z = 1 / h + 1 / d + 1 / a
+    dif = (1 / h - 1 / a) / z                        # P(casa) - P(fora), sem margem
+    po = (1 / o) / (1 / o + 1 / u)                   # P(3 ou mais golos), sem margem
+    lo, hi = 0.3, 9.0
+    for _ in range(60):                              # total T com P(Poisson(T) >= 3) = po
+        mid = (lo + hi) / 2
+        if 1 - sum(exp(-mid) * mid ** k / factorial(k) for k in range(3)) < po:
+            lo = mid
+        else:
+            hi = mid
+    total = (lo + hi) / 2
+    lo, hi = 0.02, 0.98
+    for _ in range(50):                              # quota s da casa com P(casa) - P(fora) = dif
+        s_ = (lo + hi) / 2
+        ph, _, pa = _probs_1x2(total * s_, total * (1 - s_))
+        if ph - pa < dif:
+            lo = s_
+        else:
+            hi = s_
+    s_ = (lo + hi) / 2
+    return total * s_, total * (1 - s_)
+
+
 def metricas(M):
     btts = M[1:, 1:].sum()
     raros = sum(M[s] for s in RAROS)
@@ -282,7 +335,7 @@ def completar(hist, liga, equipa, em_casa, hoje, atuais):
     return atuais, None
 
 
-def analisar(hist, casa, fora, hoje, normalizar=None, liga=None):
+def analisar(hist, casa, fora, hoje, normalizar=None, liga=None, odds=None):
     if normalizar is None:
         normalizar = NORMALIZAR
     h = hist[(hist.HomeTeam == casa) & (hist.Date < hoje)]
@@ -311,7 +364,13 @@ def analisar(hist, casa, fora, hoje, normalizar=None, liga=None):
     freq = freq_historica(hist)
     M, beta = matriz(lam_c, lam_f, freq, normalizar)
     btts, raros = metricas(M)
-    return {"lam_c": lam_c, "lam_f": lam_f, "beta": beta, "freq": freq,
+    mercado = None
+    lm = lambdas_mercado(odds) if odds is not None else None
+    if lm:
+        Mm, _ = matriz(lm[0], lm[1], freq, True)         # sempre normalizado (soma 100%)
+        bm, rm = metricas(Mm)
+        mercado = {"lam_c": lm[0], "lam_f": lm[1], "btts": bm, "raros": rm, "p2gv": prob_2gv(lm[0], lm[1])}
+    return {"lam_c": lam_c, "lam_f": lam_f, "beta": beta, "freq": freq, "mercado": mercado,
             "btts": btts, "raros": raros, "p2gv": prob_2gv(lam_c, lam_f), "soma": M.sum(),
             "liga": (hist.FTHG.mean(), hist.FTAG.mean(), len(hist), hist.Date.min(), hist.Date.max()),
             "equipas": (h10.FTHG.mean(), h10.FTAG.mean(), a10.FTAG.mean(), a10.FTHG.mean()),
@@ -455,6 +514,59 @@ def nome_dia(d, hoje, curto=False):
         return f"{rel} {d:%d/%m}" if rel else f"{d:%d/%m}"
     base = f"{DIAS_SEMANA[d.weekday()]} {d:%d/%m}"
     return f"{rel} ({base})" if rel else base
+
+
+def registo_jogo(liga, j, r, hoje):
+    mk = r.get("mercado") or {}
+    d = j.get("Date")
+    f = lambda v, n: round(v, n) if v != "" else ""
+    return {"data_jogo": f"{d:%Y-%m-%d}" if pd.notna(d) else "", "hora": j.get("Time", ""), "liga": liga,
+            "casa": j.HomeTeam, "fora": j.AwayTeam, "analisado_em": f"{hoje:%Y-%m-%d}",
+            "entrou_filtro": "S" if cumpre(r) else "N",
+            "btts": round(r["btts"], 4), "raros9": round(r["raros"], 4), "p2gv": round(r["p2gv"], 4),
+            "lam_c": round(r["lam_c"], 3), "lam_f": round(r["lam_f"], 3),
+            "m_lam_c": f(mk.get("lam_c", ""), 3), "m_lam_f": f(mk.get("lam_f", ""), 3),
+            "m_btts": f(mk.get("btts", ""), 4), "m_raros9": f(mk.get("raros", ""), 4), "m_p2gv": f(mk.get("p2gv", ""), 4),
+            "aviso": " | ".join(r.get("notas", []))}
+
+
+def preencher_resultados(df, hoje):
+    """Preenche o resultado final dos jogos já realizados (a partir dos ficheiros de resultados do site)."""
+    pend = df[(df["resultado"] == "") & (df["data_jogo"] != "") & (df["data_jogo"] < f"{hoje:%Y-%m-%d}")]
+    for liga in pend["liga"].unique():
+        hist = carregar(liga, hoje)
+        if hist is None:
+            continue
+        for i, row in pend[pend["liga"] == liga].iterrows():
+            m_ = hist[(hist.HomeTeam == row["casa"]) & (hist.AwayTeam == row["fora"])
+                      & (hist.Date == pd.Timestamp(row["data_jogo"]))]
+            if len(m_):
+                g1, g2 = int(m_.FTHG.iloc[0]), int(m_.FTAG.iloc[0])
+                df.at[i, "resultado"] = f"{g1}-{g2}"
+                df.at[i, "btts_ocorreu"] = "S" if g1 > 0 and g2 > 0 else "N"
+                df.at[i, "raros9_ocorreu"] = "S" if (g1, g2) in RAROS else "N"
+    return df
+
+
+def guardar_historico(registos, hoje):
+    """Junta os jogos analisados a historico_jogos.csv (sem duplicar) e preenche resultados já conhecidos."""
+    try:
+        antigo = pd.read_csv(FICHEIRO_HISTORICO, dtype=str, keep_default_na=False)
+    except (OSError, ValueError):
+        antigo = pd.DataFrame(columns=COLUNAS_HISTORICO)
+    for c in COLUNAS_HISTORICO:
+        if c not in antigo.columns:
+            antigo[c] = ""
+    antigo = antigo[COLUNAS_HISTORICO]
+    novo = pd.DataFrame(registos, columns=COLUNAS_HISTORICO).fillna("").astype(str)
+    chave = ["data_jogo", "casa", "fora"]
+    com_resultado = set(map(tuple, antigo.loc[antigo["resultado"] != "", chave].values))
+    novo = novo[[tuple(x) not in com_resultado for x in novo[chave].values]]       # não mexer em jogos já fechados
+    atualizar = set(map(tuple, novo[chave].values))
+    antigo = antigo[[tuple(x) not in atualizar for x in antigo[chave].values]]     # previsão mais recente substitui a anterior
+    df = pd.concat([antigo, novo], ignore_index=True).sort_values(["data_jogo", "hora", "liga"], kind="stable")
+    df = preencher_resultados(df.reset_index(drop=True), hoje)
+    df.to_csv(FICHEIRO_HISTORICO, index=False, encoding="utf-8")
 
 
 def cumpre(r):
@@ -647,18 +759,19 @@ def main():
             if len(sub):
                 jogos_por_liga[cod] = sub
 
-    alertas, analisados, por_dia, ignorados = [], 0, {}, []
+    alertas, analisados, por_dia, ignorados, registos = [], 0, {}, [], []
     for liga, jogos in jogos_por_liga.items():
         hist = carregar(liga, hoje)
         if hist is None:
             print(f"AVISO: sem histórico para {liga}; jogos ignorados.")
             continue
         for _, j in jogos.iterrows():
-            r = analisar(hist, j.HomeTeam, j.AwayTeam, hoje, liga=liga)
+            r = analisar(hist, j.HomeTeam, j.AwayTeam, hoje, liga=liga, odds=j)
             if r is None:
                 ignorados.append((j, motivo_ignorado(hist, j.HomeTeam, j.AwayTeam, hoje)))
                 continue
             analisados += 1
+            registos.append(registo_jogo(liga, j, r, hoje))
             d = j.get("Date")
             if pd.notna(d):
                 por_dia[d.normalize()] = por_dia.get(d.normalize(), 0) + 1
@@ -691,8 +804,12 @@ def main():
                  f"BTTS {r['btts']:.1%} (odd {odd(r['btts']):.2f}) | "
                  f"Resultados raros {r['raros']:.1%} (odd {odd(r['raros']):.2f})")
         if r.get("p2gv"):
-            bloco += f"\n2GV real {r['p2gv']:.1%} (odd {odd(r['p2gv']):.2f})"
+            bloco += f"\n2GV real (modelo) {r['p2gv']:.1%} (odd {odd(r['p2gv']):.2f})"
         bloco += f"\nGolos esperados {r['lam_c']:.2f} - {r['lam_f']:.2f}"
+        mk = r.get("mercado")
+        if mk:
+            bloco += (f"\n📈 Mercado: golos {mk['lam_c']:.2f} - {mk['lam_f']:.2f} | BTTS {mk['btts']:.1%} | "
+                      f"raros {mk['raros']:.1%} | 2GV {mk['p2gv']:.1%} (odd {odd(mk['p2gv']):.2f})")
         if r.get("notas"):
             bloco += "\n⚠️ " + " | ".join(r["notas"])
         return bloco
@@ -717,6 +834,11 @@ def main():
         linhas.append("\n📅 Data desconhecida:")
         linhas += [bloco_jogo(liga, j, r, None) for liga, j, r in outros]
     texto = "\n".join(linhas)
+
+    try:
+        guardar_historico(registos, hoje)
+    except Exception as e:        # o histórico nunca pode impedir o envio do alerta
+        print(f"AVISO: não consegui guardar o histórico de jogos ({type(e).__name__}: {e})")
 
     for j, motivo in ignorados:      # só no registo do workflow; não vai para o alerta
         print(f"IGNORADO: {j.HomeTeam} vs {j.AwayTeam} ({motivo})")
