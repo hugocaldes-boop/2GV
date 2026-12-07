@@ -1,0 +1,8 @@
+data_jogo,hora,liga,casa,fora,analisado_em,entrou_filtro,btts,raros9,p2gv,lam_c,lam_f,m_lam_c,m_lam_f,m_btts,m_raros9,m_p2gv,aviso,resultado,btts_ocorreu,raros9_ocorreu,gv_ocorreu,sequencia
+2026-12-07,17:00,G1,Panetolikos,Atromitos,2026-12-07,N,0.5658,0.1386,0.0421,1.081,1.71,1.058,1.39,0.5301,0.1186,0.0328,,,,,,
+2026-12-07,17:00,T1,Kasimpasa,Goztep,2026-12-07,N,0.5329,0.1346,0.0407,1.676,1.072,1.42,1.392,0.5664,0.1573,0.048,,,,,,
+2026-12-07,17:30,I1,Venezia,Sassuolo,2026-12-07,N,0.4092,0.0779,0.0228,1.756,0.711,1.57,1.269,0.5347,0.152,0.0479,Histórico completado — Venezia: 7 jogos na liga + 3 da Serie B,,,,,
+2026-12-07,19:45,I1,Fiorentina,Cagliari,2026-12-07,N,0.3905,0.0807,0.0239,1.167,0.979,1.887,1.02,0.5056,0.1308,0.0422,,,,,,
+2026-12-07,20:00,SC0,Hibernian,Rangers,2026-12-07,N,0.4828,0.0823,0.0244,0.637,2.733,1.108,1.971,0.5638,0.155,0.0494,,,,,,
+2026-12-07,20:00,SP1,Sevilla,Malaga,2026-12-07,N,0.4492,0.084,0.0249,1.116,1.052,2.025,0.792,0.4989,0.0951,0.0303,Histórico completado — Malaga: 7 jogos na liga + 3 da La Liga 2,,,,,
+2026-12-07,20:15,P1,Alverca,Moreirense,2026-12-07,N,0.4566,0.1,0.0296,1.797,0.829,1.526,0.999,0.5001,0.1222,0.0335,,,,,,
