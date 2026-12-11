@@ -83,8 +83,12 @@ EXIGIR_AMBOS = True     # True = BTTS E raros; False = qualquer um dos dois
 # FILTRO PRINCIPAL (desde o backtest de 6066 jogos): "mercado" = probabilidade dos 9 resultados raros calculada
 # a partir das odds (Poisson puro com os golos esperados do mercado). Foi a única métrica com poder de separação
 # claro (AUC 0,57; top 10% = 22,6% de acertos contra 15,0% da base). "modelo" = critérios antigos (BTTS + raros).
-MODO_FILTRO = "mercado"
-LIM_MERCADO_RAROS = 0.18   # top ~10% dos jogos no backtest (>= 0,182). 0,20 = top ~5% (menos jogos, mais selectivo)
+MODO_FILTRO = "mercado_2gv"     # "mercado_2gv" | "mercado" (9 raros pelo mercado) | "modelo" (critérios antigos)
+# Teste 4 do backtest (6066 jogos): 2GV real estimado = 4,7% na base; top 10% do mercado = 7,0%; top 5% (>= 0,064) = 7,6%;
+# top 2% (>= 0,072) = 10,3%. O filtro antigo ficou em 5,1% (igual à base). Equilíbrio sem reaposta = 11,1%.
+LIM_MERCADO_P2GV = 0.05    # 2GV real pelo mercado >= 5% (~8 jogos/semana). 0,055 = ~5/semana; 0,064 = ~2/semana
+LIM_ESTRELA_P2GV = 0.07    # jogos com 2GV do mercado >= 7% (os melhores do backtest: ~10%) levam ⭐
+LIM_MERCADO_RAROS = 0.18   # só usado em MODO_FILTRO = "mercado"
 NORMALIZAR = False      # False = números iguais aos da folha (β=1, matriz soma >100%); True = β automático (soma 100%)
 
 # Resultados raros (casa, fora). Os dois últimos (4-2 e 2-4) são necessários para
@@ -578,9 +582,12 @@ def guardar_historico(registos, hoje):
 
 
 def cumpre(r):
+    if MODO_FILTRO == "mercado_2gv":
+        mk = r.get("mercado")
+        return bool(mk) and mk["p2gv"] >= LIM_MERCADO_P2GV           # sem odds no ficheiro = não entra
     if MODO_FILTRO == "mercado":
         mk = r.get("mercado")
-        return bool(mk) and mk["raros_p"] >= LIM_MERCADO_RAROS       # sem odds no ficheiro = não entra
+        return bool(mk) and mk["raros_p"] >= LIM_MERCADO_RAROS
     ok_b, ok_r = r["btts"] >= LIM_BTTS, r["raros"] >= LIM_RAROS
     return (ok_b and ok_r) if EXIGIR_AMBOS else (ok_b or ok_r)
 
@@ -807,13 +814,16 @@ def main():
     pl = lambda n: f"{n} jogo" if n == 1 else f"{n} jogos"
     no_ficheiro = fx.groupby(fx.Date.dt.normalize()).size()
     linhas = [f"⚽ Alertas {hoje:%d/%m/%Y} — {pl(analisados)} analisado{'' if analisados == 1 else 's'}, {len(alertas)} no filtro",
-              (f"Critério: probabilidade de resultados raros pelo mercado ≥ {LIM_MERCADO_RAROS:.0%}"
+              (f"Critério: 2GV real pelo mercado ≥ {LIM_MERCADO_P2GV:.1%} (⭐ = ≥ {LIM_ESTRELA_P2GV:.0%})" if MODO_FILTRO == "mercado_2gv" else
+               f"Critério: probabilidade de resultados raros pelo mercado ≥ {LIM_MERCADO_RAROS:.0%}"
                if MODO_FILTRO == "mercado" else
                f"Critérios: BTTS ≥ {LIM_BTTS:.0%} {'e' if EXIGIR_AMBOS else 'ou'} raros ≥ {LIM_RAROS:.0%}")]
 
     def bloco_jogo(liga, j, r, d):
         etiqueta = f"{nome_dia(d, hoje, curto=True)} " if d is not None else ""
-        bloco = (f"\n{nome_liga(liga)} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
+        mk0 = r.get("mercado")
+        estrela = "⭐ " if mk0 and mk0["p2gv"] >= LIM_ESTRELA_P2GV else ""
+        bloco = (f"\n{estrela}{nome_liga(liga)} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
                  f"BTTS {r['btts']:.1%} (odd {odd(r['btts']):.2f}) | "
                  f"Resultados raros {r['raros']:.1%} (odd {odd(r['raros']):.2f})")
         if r.get("p2gv"):
