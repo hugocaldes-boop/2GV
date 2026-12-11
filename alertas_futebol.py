@@ -80,6 +80,11 @@ MAX_GOLOS = 10
 LIM_BTTS = 0.65         # BTTS >= 65%
 LIM_RAROS = 0.13        # eventos raros ("2GV") >= 13%
 EXIGIR_AMBOS = True     # True = BTTS E raros; False = qualquer um dos dois
+# FILTRO PRINCIPAL (desde o backtest de 6066 jogos): "mercado" = probabilidade dos 9 resultados raros calculada
+# a partir das odds (Poisson puro com os golos esperados do mercado). Foi a única métrica com poder de separação
+# claro (AUC 0,57; top 10% = 22,6% de acertos contra 15,0% da base). "modelo" = critérios antigos (BTTS + raros).
+MODO_FILTRO = "mercado"
+LIM_MERCADO_RAROS = 0.18   # top ~10% dos jogos no backtest (>= 0,182). 0,20 = top ~5% (menos jogos, mais selectivo)
 NORMALIZAR = False      # False = números iguais aos da folha (β=1, matriz soma >100%); True = β automático (soma 100%)
 
 # Resultados raros (casa, fora). Os dois últimos (4-2 e 2-4) são necessários para
@@ -369,7 +374,10 @@ def analisar(hist, casa, fora, hoje, normalizar=None, liga=None, odds=None):
     if lm:
         Mm, _ = matriz(lm[0], lm[1], freq, True)         # sempre normalizado (soma 100%)
         bm, rm = metricas(Mm)
-        mercado = {"lam_c": lm[0], "lam_f": lm[1], "btts": bm, "raros": rm, "p2gv": prob_2gv(lm[0], lm[1])}
+        Pm = np.outer(pmf(lm[0]), pmf(lm[1]))
+        rp = float(sum(Pm[a_, b_] for a_, b_ in RAROS))   # Poisson puro, igual ao do backtest (teste 3)
+        mercado = {"lam_c": lm[0], "lam_f": lm[1], "btts": bm, "raros": rm, "raros_p": rp,
+                   "p2gv": prob_2gv(lm[0], lm[1])}
     return {"lam_c": lam_c, "lam_f": lam_f, "beta": beta, "freq": freq, "mercado": mercado,
             "btts": btts, "raros": raros, "p2gv": prob_2gv(lam_c, lam_f), "soma": M.sum(),
             "liga": (hist.FTHG.mean(), hist.FTAG.mean(), len(hist), hist.Date.min(), hist.Date.max()),
@@ -526,7 +534,7 @@ def registo_jogo(liga, j, r, hoje):
             "btts": round(r["btts"], 4), "raros9": round(r["raros"], 4), "p2gv": round(r["p2gv"], 4),
             "lam_c": round(r["lam_c"], 3), "lam_f": round(r["lam_f"], 3),
             "m_lam_c": f(mk.get("lam_c", ""), 3), "m_lam_f": f(mk.get("lam_f", ""), 3),
-            "m_btts": f(mk.get("btts", ""), 4), "m_raros9": f(mk.get("raros", ""), 4), "m_p2gv": f(mk.get("p2gv", ""), 4),
+            "m_btts": f(mk.get("btts", ""), 4), "m_raros9": f(mk.get("raros_p", ""), 4), "m_p2gv": f(mk.get("p2gv", ""), 4),
             "aviso": " | ".join(r.get("notas", []))}
 
 
@@ -570,6 +578,9 @@ def guardar_historico(registos, hoje):
 
 
 def cumpre(r):
+    if MODO_FILTRO == "mercado":
+        mk = r.get("mercado")
+        return bool(mk) and mk["raros_p"] >= LIM_MERCADO_RAROS       # sem odds no ficheiro = não entra
     ok_b, ok_r = r["btts"] >= LIM_BTTS, r["raros"] >= LIM_RAROS
     return (ok_b and ok_r) if EXIGIR_AMBOS else (ok_b or ok_r)
 
@@ -796,7 +807,9 @@ def main():
     pl = lambda n: f"{n} jogo" if n == 1 else f"{n} jogos"
     no_ficheiro = fx.groupby(fx.Date.dt.normalize()).size()
     linhas = [f"⚽ Alertas {hoje:%d/%m/%Y} — {pl(analisados)} analisado{'' if analisados == 1 else 's'}, {len(alertas)} no filtro",
-              f"Critérios: BTTS ≥ {LIM_BTTS:.0%} {'e' if EXIGIR_AMBOS else 'ou'} raros ≥ {LIM_RAROS:.0%}"]
+              (f"Critério: probabilidade de resultados raros pelo mercado ≥ {LIM_MERCADO_RAROS:.0%}"
+               if MODO_FILTRO == "mercado" else
+               f"Critérios: BTTS ≥ {LIM_BTTS:.0%} {'e' if EXIGIR_AMBOS else 'ou'} raros ≥ {LIM_RAROS:.0%}")]
 
     def bloco_jogo(liga, j, r, d):
         etiqueta = f"{nome_dia(d, hoje, curto=True)} " if d is not None else ""
@@ -809,7 +822,7 @@ def main():
         mk = r.get("mercado")
         if mk:
             bloco += (f"\n📈 Mercado: golos {mk['lam_c']:.2f} - {mk['lam_f']:.2f} | BTTS {mk['btts']:.1%} | "
-                      f"raros {mk['raros']:.1%} | 2GV {mk['p2gv']:.1%} (odd {odd(mk['p2gv']):.2f})")
+                      f"raros {mk['raros_p']:.1%} | 2GV {mk['p2gv']:.1%} (odd {odd(mk['p2gv']):.2f})")
         if r.get("notas"):
             bloco += "\n⚠️ " + " | ".join(r["notas"])
         return bloco
