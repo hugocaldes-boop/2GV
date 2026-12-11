@@ -86,7 +86,7 @@ EXIGIR_AMBOS = True     # True = BTTS E raros; False = qualquer um dos dois
 MODO_FILTRO = "mercado_2gv"     # "mercado_2gv" | "mercado" (9 raros pelo mercado) | "modelo" (critérios antigos)
 # Teste 4 do backtest (6066 jogos): 2GV real estimado = 4,7% na base; top 10% do mercado = 7,0%; top 5% (>= 0,064) = 7,6%;
 # top 2% (>= 0,072) = 10,3%. O filtro antigo ficou em 5,1% (igual à base). Equilíbrio sem reaposta = 11,1%.
-LIM_MERCADO_P2GV = 0.07    # 2GV real pelo mercado >= 7% (~1 jogo/semana). 0,064 = ~2/semana; 0,055 = ~5/semana; 0,05 = ~8/semana
+LIM_MERCADO_P2GV = 0.06    # 2GV real pelo mercado >= 6% (~top 7%: ~3 jogos/semana, mais ao fim de semana). 0,055 = ~5; 0,05 = ~8; 0,07 = ~1
 LIM_ESTRELA_P2GV = 0.07    # jogos com 2GV do mercado >= 7% (os melhores do backtest: ~10%) levam ⭐
 LIM_MERCADO_RAROS = 0.18   # só usado em MODO_FILTRO = "mercado"
 NORMALIZAR = False      # False = números iguais aos da folha (β=1, matriz soma >100%); True = β automático (soma 100%)
