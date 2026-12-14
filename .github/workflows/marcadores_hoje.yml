@@ -1,0 +1,20 @@
+name: Marcadores de hoje
+
+on:
+  workflow_dispatch:             # só à mão: separador Actions > Marcadores de hoje > Run workflow
+
+jobs:
+  marcadores:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy requests
+      - name: Marcadores de todos os jogos de hoje
+        run: python marcadores_hoje.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
