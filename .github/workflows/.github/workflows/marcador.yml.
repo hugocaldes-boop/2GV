@@ -1,0 +1,44 @@
+name: Primeiro marcador
+
+on:
+  schedule:
+    - cron: "43 8 * * *"         # todos os dias às 08:43 UTC
+  workflow_dispatch:             # correr à mão: separador Actions > Primeiro marcador > Run workflow
+    inputs:
+      diagnostico:
+        description: "Só diagnóstico (não envia para o Telegram)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write                # para guardar o registo no repositório
+
+concurrency:
+  group: primeiro-marcador
+  cancel-in-progress: false
+
+jobs:
+  marcador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy requests
+      - name: Correr primeiro marcador
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '' }}
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Guardar registo
+        run: |
+          [ -f registo_marcador.csv ] && git add registo_marcador.csv
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git commit -m "Atualizar registo do primeiro marcador"
+            git pull --rebase origin ${{ github.ref_name }} || true
+            git push
+          fi
