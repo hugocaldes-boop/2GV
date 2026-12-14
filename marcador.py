@@ -43,7 +43,8 @@ LIGAS_MARCADOR = {   # código football-data.co.uk -> (código ESPN, nome)
 DIAS_A_FRENTE = 1          # 0 = só hoje; 1 = hoje e amanhã
 PESO_GOLOS = 0.5           # quota do jogador: 50% golos + 50% remates à baliza
 MIN_QUOTA = 0.40           # só jogadores com pelo menos 40% dos golos/remates da equipa
-MIN_PROB = 0.20            # e pelo menos 20% de probabilidade de marcar o 1.º golo
+MIN_PROB = 0.0             # probabilidade mínima de marcar o 1.º golo do jogo (0 = desligado, para incluir
+                           # jogadores de equipas que não são favoritas)
 MIN_JOGOS_JOGADOR = 4      # jogos do jogador (titular = 1, suplente = 0,35)
 MIN_GOLOS_EQUIPA = 6       # equipas com menos golos na época ainda não têm dados suficientes
 QUOTA_MAXIMA = 0.65        # limite (protege contra jogadores com poucos jogos e muitos golos)
@@ -58,7 +59,7 @@ FICHEIRO_REGISTO = os.path.join(PASTA, "registo_marcador.csv")
 COLUNAS_REGISTO = ["data_jogo", "hora", "liga", "casa", "fora", "evento_espn", "jogador", "id_jogador", "equipa",
                    "quota", "golos_jogador", "remates_baliza_jogador", "lam_equipa", "lam_adversario",
                    "p_primeiro", "odd_justa", "odd_minima", "odd_casa", "primeiro_marcador", "acertou", "registado_em",
-                   "cumpre"]
+                   "cumpre", "marcou"]
 CABECALHOS = {"User-Agent": "Mozilla/5.0 (alertas-futebol; uso pessoal)"}
 
 # nomes do football-data.co.uk (normalizados) -> nome da ESPN (normalizado); só os que a comparação automática falha
@@ -249,9 +250,9 @@ def analisar_dia(hoje, diagnostico=False):
                 prob = prob_primeiro(lam_eq, lam_adv, p["quota"])
                 if diagnostico and p["quota"] >= MIN_QUOTA:
                     print(f"      {eq_nome}: {p['nome']} quota {p['quota']:.0%} | P {prob:.1%} | {p['lesao']}")
-                if melhor is None or prob > melhor[1]:
+                if melhor is None or p["quota"] > melhor[0]["quota"]:
                     melhor = (p, prob)
-            if melhor:                                # o jogador com mais probabilidade de cada equipa
+            if melhor:                                # o jogador de quem cada equipa mais depende
                 p, prob = melhor
                 candidatos.append({
                     "data_jogo": f"{j.Date:%Y-%m-%d}", "hora": str(j.get("Time", "")), "liga": j.Div,
@@ -278,6 +279,16 @@ def ler_registo():
     if os.path.exists(FICHEIRO_REGISTO):
         return pd.read_csv(FICHEIRO_REGISTO, dtype=str).fillna("")
     return pd.DataFrame(columns=COLUNAS_REGISTO)
+
+
+def marcadores(ev):
+    """Ids dos jogadores que marcaram no jogo (sem autogolos)."""
+    ids = set()
+    for d in ev.get("golos") or []:
+        if d.get("scoringPlay") and not d.get("ownGoal") and not d.get("shootout"):
+            for at in (d.get("athletesInvolved") or [])[:1]:
+                ids.add(str(at.get("id", "")))
+    return ids
 
 
 def primeiro_marcador(ev):
@@ -312,6 +323,7 @@ def preencher_resultados(R, hoje):
             continue
         R.at[i, "primeiro_marcador"] = pm[1]
         R.at[i, "acertou"] = "S" if pm[0] and pm[0] == str(r.id_jogador) else "N"
+        R.at[i, "marcou"] = "S" if str(r.id_jogador) in marcadores(ev) else "N"
     return R
 
 
@@ -320,8 +332,10 @@ def resumo(R):
     if not len(F):
         return "📒 Registo: ainda sem jogos terminados."
     F["p"] = pd.to_numeric(F.p_primeiro, errors="coerce")
-    t = (f"📒 Registo: {len(F)} jogador(es) avaliado(s) | acertos {int((F.acertou == 'S').sum())} "
-         f"(o modelo esperava {F.p.sum():.1f})".replace(".", ","))
+    t = (f"📒 Registo: {len(F)} jogador(es) ⭐ avaliado(s) | marcaram o 1.º golo {int((F.acertou == 'S').sum())} "
+         f"(o modelo esperava {F.p.sum():.1f})".replace(".", ",").replace("1,º", "1.º"))
+    if "marcou" in F.columns and F.marcou.isin(["S", "N"]).any():
+        t += f" | marcaram no jogo {int((F.marcou == 'S').sum())}"
     F["oc"] = pd.to_numeric(F.odd_casa.str.replace(",", "."), errors="coerce")
     F["om"] = pd.to_numeric(F.odd_minima, errors="coerce")
     A = F[F.oc.notna() & (F.oc >= F.om)]
@@ -356,8 +370,8 @@ def num(x):
 
 def mensagem(C, hoje, sem_ligacao, sem_odds, R):
     linhas = [f"🎯 Primeiro marcador — {hoje:%d/%m/%Y}",
-              "Jogos com um jogador de quem a equipa depende para marcar (⭐). Para cada equipa, o jogador com mais "
-              "probabilidade de marcar o 1.º golo."]
+              "Jogos com um jogador de quem a equipa depende para marcar (⭐). Para cada equipa: a probabilidade de "
+              "ser esse jogador a marcar quando a equipa marca."]
     if not len(C):
         linhas.append("\nSem jogadores que cumpram os critérios.")
     for (data, hora, casa, fora, liga), g in C.groupby(["data_jogo", "hora", "casa", "fora", "nome_liga"], sort=False):
@@ -366,7 +380,7 @@ def mensagem(C, hoje, sem_ligacao, sem_odds, R):
         for _, c in g.iterrows():
             marca = "⭐" if c.cumpre == "S" else "⚽"
             linhas.append(f"{marca} {c.jogador} ({c.equipa}) — {c.golos_jogador} dos {c.golos_equipa} golos da equipa")
-            linhas.append(f"   Probabilidade de marcar o 1.º golo: {pct(c.p_primeiro)}")
+            linhas.append(f"   Quando a equipa marca, é ele em {c.quota:.0%} dos golos")
             if c.lesao:
                 linhas.append(f"   ⚠️ ESPN indica: {c.lesao}")
     linhas.append("\nAntes de apostar: confirma no onze oficial (~1 h antes) que o jogador é titular, "
