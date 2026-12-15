@@ -220,15 +220,17 @@ def prob_primeiro(lam_eq, lam_adv, quota):
 
 
 def analisar_dia(hoje, diagnostico=False):
+    ligas = LIGAS_MARCADOR
     fx = ler_csv(URL_FIXTURES)
     if fx is None:
         raise SystemExit("ERRO: não consegui descarregar o fixtures.csv")
     fx["Date"] = pd.to_datetime(fx["Date"], dayfirst=True, errors="coerce")
-    fx = fx[fx.Div.isin(LIGAS_MARCADOR) & (fx.Date >= hoje) & (fx.Date <= hoje + pd.Timedelta(days=DIAS_A_FRENTE))]
+    ate = hoje + pd.Timedelta(days=DIAS_A_FRENTE)
+    fx = fx[fx.Div.isin(ligas) & (fx.Date >= hoje) & (fx.Date <= ate)]
     candidatos, sem_ligacao, sem_odds = [], [], []
     eventos_cache = {}
     for _, j in fx.iterrows():
-        liga_espn, nome_liga = LIGAS_MARCADOR[j.Div]
+        liga_espn, nome_liga = ligas[j.Div]
         chave = (liga_espn, j.Date)
         if chave not in eventos_cache:            # ESPN agrupa por dia nos EUA: junta o dia e o seguinte
             eventos_cache[chave] = jogos_espn(liga_espn, j.Date) + jogos_espn(liga_espn, j.Date + pd.Timedelta(days=1))
@@ -264,8 +266,8 @@ def analisar_dia(hoje, diagnostico=False):
                     "p_primeiro": round(prob, 4), "odd_justa": round(1 / prob, 2),
                     "odd_minima": round(MARGEM_VALOR / prob, 2), "lesao": p["lesao"], "lado": lado,
                     "cumpre": "S" if p["quota"] >= MIN_QUOTA and prob >= MIN_PROB else "N"})
-    # só os jogos em que pelo menos um jogador cumpre os critérios; mostra o melhor de cada equipa
     C = pd.DataFrame(candidatos)
+    # só os jogos em que pelo menos um jogador cumpre os critérios; mostra o melhor de cada equipa
     if len(C):
         com_destaque = set(C.loc[C.cumpre == "S", "evento_espn"])
         C = C[C.evento_espn.isin(com_destaque)]
@@ -374,7 +376,8 @@ def mensagem(C, hoje, sem_ligacao, sem_odds, R):
               "ser esse jogador a marcar quando a equipa marca."]
     if not len(C):
         linhas.append("\nSem jogadores que cumpram os critérios.")
-    for (data, hora, casa, fora, liga), g in C.groupby(["data_jogo", "hora", "casa", "fora", "nome_liga"], sort=False):
+    grupos = C.groupby(["data_jogo", "hora", "casa", "fora", "nome_liga"], sort=False) if len(C) else []
+    for (data, hora, casa, fora, liga), g in grupos:
         dia = "HOJE" if pd.Timestamp(data) == hoje else f"{pd.Timestamp(data):%d/%m}"
         linhas.append(f"\n{liga} — {dia} {hora}\n{casa} vs {fora}")
         for _, c in g.iterrows():
