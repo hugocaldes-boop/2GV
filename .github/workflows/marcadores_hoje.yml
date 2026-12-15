@@ -1,7 +1,9 @@
 name: Marcadores de hoje
 
 on:
-  workflow_dispatch:             # só à mão: separador Actions > Marcadores de hoje > Run workflow
+  schedule:
+    - cron: "37 9 * * *"         # todos os dias às 09:37 UTC (09:37 em Lisboa no inverno, 10:37 no verão)
+  workflow_dispatch:             # e à mão: separador Actions > Marcadores de hoje > Run workflow
 
 jobs:
   marcadores:
@@ -13,8 +15,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pandas numpy requests
-      - name: Marcadores de todos os jogos de hoje
+      - name: Marcadores de todos os jogos de hoje (envia por email)
         run: python marcadores_hoje.py
         env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          EMAIL_REMETENTE: ${{ secrets.EMAIL_REMETENTE }}
+          EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
+          EMAIL_DESTINO: ${{ secrets.EMAIL_DESTINO }}
