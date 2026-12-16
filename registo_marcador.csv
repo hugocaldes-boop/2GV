@@ -1,5 +1,5 @@
 data_jogo,hora,liga,casa,fora,evento_espn,jogador,id_jogador,equipa,quota,golos_jogador,remates_baliza_jogador,lam_equipa,lam_adversario,p_primeiro,odd_justa,odd_minima,odd_casa,primeiro_marcador,acertou,registado_em,cumpre,marcou
-2026-12-14,19:45,I1,Juventus,Monza,401874783,Edon Zhegrova,260300,Juventus,0.388,2,10,2.1,0.82,0.2639,3.79,4.17,,,,2026-12-14,N,
-2026-12-14,19:45,I1,Juventus,Monza,401874783,Gustavo Varela,384482,Monza,0.455,12,20,0.82,2.1,0.1206,8.29,9.12,,,,2026-12-14,S,
-2026-12-14,20:00,SP1,Espanol,Celta,401882772,Roberto Fernández,318773,Espanol,0.414,8,15,1.27,1.21,0.1948,5.13,5.65,,,,2026-12-14,S,
-2026-12-14,20:00,SP1,Espanol,Celta,401882772,Pablo Durán,138448,Celta,0.424,3,14,1.21,1.27,0.189,5.29,5.82,,,,2026-12-14,S,
+2026-12-14,19:45,I1,Juventus,Monza,401874783,Edon Zhegrova,260300,Juventus,0.388,2,10,2.1,0.82,0.2639,3.79,4.17,,Nick Woltemade,N,2026-12-14,N,N
+2026-12-14,19:45,I1,Juventus,Monza,401874783,Gustavo Varela,384482,Monza,0.455,12,20,0.82,2.1,0.1206,8.29,9.12,,Nick Woltemade,N,2026-12-14,S,N
+2026-12-14,20:00,SP1,Espanol,Celta,401882772,Roberto Fernández,318773,Espanol,0.414,8,15,1.27,1.21,0.1948,5.13,5.65,,Javi Hernandez,N,2026-12-14,S,N
+2026-12-14,20:00,SP1,Espanol,Celta,401882772,Pablo Durán,138448,Celta,0.424,3,14,1.21,1.27,0.189,5.29,5.82,,Javi Hernandez,N,2026-12-14,S,N
