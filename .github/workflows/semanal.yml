@@ -1,0 +1,40 @@
+name: Calibração semanal
+
+on:
+  schedule:
+    - cron: "30 9 * * 1"         # segundas-feiras às 09:30 UTC
+  workflow_dispatch:             # execução manual
+
+permissions:
+  contents: write                # para guardar o gv_real.csv no repositório
+
+concurrency:
+  group: calibracao-semanal
+  cancel-in-progress: false
+
+jobs:
+  calibracao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy requests
+      - name: Calibração e análise das reapostas
+        run: python analise_semanal.py --telegram --perda 0.075
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REGISTO_ESTADOS_URL: ${{ secrets.REGISTO_ESTADOS_URL }}   # opcional: ligação CSV publicada da folha "Estados"
+      - name: Guardar gv_real.csv
+        run: |
+          [ -f gv_real.csv ] && git add gv_real.csv
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git commit -m "Atualizar 2GV real (ESPN)"
+            git pull --rebase origin ${{ github.ref_name }} || true
+            git push
+          fi
