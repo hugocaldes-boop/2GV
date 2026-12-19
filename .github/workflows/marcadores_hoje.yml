@@ -2,7 +2,7 @@ name: Marcadores de hoje
 
 on:
   schedule:
-    - cron: "37 9 * * *"         # todos os dias às 09:37 UTC (09:37 em Lisboa no inverno, 10:37 no verão)
+    - cron: "37 7 * * *"         # todos os dias às 09:37 UTC (09:37 em Lisboa no inverno, 10:37 no verão)
   workflow_dispatch:             # e à mão: separador Actions > Marcadores de hoje > Run workflow
 
 jobs:
