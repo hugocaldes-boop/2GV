@@ -2,7 +2,7 @@ name: Primeiro marcador
 
 on:
   schedule:
-    - cron: "43 8 * * *"         # todos os dias às 08:43 UTC
+    - cron: "43 7 * * *"         # todos os dias às 08:43 UTC
   workflow_dispatch:             # correr à mão: separador Actions > Primeiro marcador > Run workflow
     inputs:
       diagnostico:
