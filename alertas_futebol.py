@@ -41,6 +41,7 @@ from math import exp, factorial
 import numpy as np
 import pandas as pd
 import requests
+from concurrent.futures import ThreadPoolExecutor
 
 # ============================ CONFIGURAÇÃO ============================
 LIGAS = {   # primeiras divisões + 2. Bundesliga (as outras segundas divisões foram retiradas do filtro)
@@ -98,6 +99,10 @@ BAIXOS = [(0, 0), (1, 0), (0, 1), (1, 1)]
 
 DIAS_A_FRENTE = 1       # 0 = só jogos de hoje; 1 = hoje e amanhã
 ENVIAR_SE_VAZIO = True  # envia mensagem mesmo sem jogos que cumpram os critérios
+# Formato do alerta no Telegram: "imagem" = cartões (cartao_alertas.py, 1 imagem por dia, 10 jogos cada); se a imagem falhar,
+# o robô envia o texto. "texto" = só texto. "ambos" = imagem e texto.
+FORMATO_ALERTA = "imagem"
+H2H_EPOCAS = 8          # épocas para trás ao procurar os últimos jogos entre as duas equipas (H2H)
 
 # Modo --auto (execuções agendadas de 5 em 5 minutos). O football-data.co.uk atualiza o ficheiro de jogos algumas
 # vezes por semana, sem hora fixa. Regras (horas do Reino Unido):
@@ -724,6 +729,91 @@ def simular_euro(casa, fora, hoje):
         print(f"BTTS={r['btts']:.1%}  Raros={r['raros']:.2%}")
 
 
+# ------------------------------ alerta em imagem ------------------------------
+_CACHE_H2H = {}
+
+
+def historico_h2h(liga, hoje, epocas=H2H_EPOCAS):
+    """Jogos de várias épocas de uma liga (para os confrontos diretos). Uma época que falhe é ignorada."""
+    chave = (liga, hoje, epocas)
+    if chave not in _CACHE_H2H:
+        def uma(recuo):
+            try:
+                df = ler_csv(URL_LIGA.format(epoca=codigo_epoca(hoje, recuo), liga=liga), tentativas=2, timeout=30)
+                return _limpar(df) if df is not None else None
+            except Exception:
+                return None
+        with ThreadPoolExecutor(4) as ex:
+            partes = [p for p in ex.map(uma, range(epocas)) if p is not None]
+        _CACHE_H2H[chave] = pd.concat(partes, ignore_index=True) if partes else None
+    return _CACHE_H2H[chave]
+
+
+def h2h_jogos(liga, casa, fora, hoje, n=2):
+    """Últimos n jogos entre as duas equipas: [(data, casa, golos_casa, golos_fora, fora)], do mais recente para o mais antigo."""
+    try:
+        df = historico_h2h(liga, hoje)
+        if df is None:
+            return []
+        m = df[(((df.HomeTeam == casa) & (df.AwayTeam == fora)) | ((df.HomeTeam == fora) & (df.AwayTeam == casa)))
+               & (df.Date < hoje)].sort_values("Date", ascending=False).drop_duplicates(["Date", "HomeTeam", "AwayTeam"]).head(n)
+        return [(r.Date, r.HomeTeam, int(r.FTHG), int(r.FTAG), r.AwayTeam) for r in m.itertuples()]
+    except Exception as e:
+        print(f"AVISO: H2H {casa}-{fora}: {type(e).__name__}: {e}")
+        return []
+
+
+def dados_cartao(liga, j, r, d, hoje):
+    """Dados de um jogo para o cartão: usa os números do mercado (os do filtro) e, sem odds, os do modelo."""
+    mk = r.get("mercado")
+    f = mk if mk else r
+    return {"liga": nome_liga(liga), "liga_cod": liga, "data": f"{d:%Y-%m-%d}" if d is not None else "",
+            "hora": str(j.get("Time", "")), "casa": j.HomeTeam, "fora": j.AwayTeam,
+            "p2gv": f["p2gv"], "btts": f["btts"], "lam_c": f["lam_c"], "lam_f": f["lam_f"],
+            "estrela": bool(mk and mk["p2gv"] >= LIM_ESTRELA_P2GV), "aviso": bool(r.get("notas")),
+            "h2h": h2h_jogos(liga, j.HomeTeam, j.AwayTeam, hoje), "h2h_epocas": H2H_EPOCAS}
+
+
+def enviar_foto(png, legenda=""):
+    token, chat = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if not token or not chat:
+        raise RuntimeError("TELEGRAM_TOKEN / TELEGRAM_CHAT_ID não definidos")
+    r = requests.post(f"https://api.telegram.org/bot{token}/sendPhoto", data={"chat_id": chat, "caption": legenda[:1000]},
+                      files={"photo": ("alertas.png", png, "image/png")}, timeout=90)
+    if not r.ok:
+        raise RuntimeError(f"Telegram sendPhoto {r.status_code}: {r.text[:200]}")
+    print("Imagem enviada para o Telegram.")
+
+
+def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
+    """Uma imagem por dia (várias se houver mais de 10 jogos). Devolve True se tudo foi gerado e enviado/guardado."""
+    import cartao_alertas
+    if outros:
+        raise ValueError("há jogos sem data; envio em texto")
+    if MODO_FILTRO == "mercado_2gv":
+        subtitulo = f"Probabilidade de 2GV pelo mercado · filtro {LIM_MERCADO_P2GV * 100:g}% ou mais".replace(".", ",")
+    else:
+        subtitulo = "Jogos que cumprem os critérios do filtro"
+    pl = lambda n: f"{n} jogo" if n == 1 else f"{n} jogos"
+    pronto = []
+    for d, lista, n_an in dias_alertas:
+        cartoes = [dados_cartao(liga, j, r, d, hoje) for liga, j, r in lista]
+        paginas = cartao_alertas.gerar_paginas(cartoes, d, subtitulo, LIM_ESTRELA_P2GV)
+        legenda = f"📅 {nome_dia(d, hoje)}: {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {len(lista)} no filtro."
+        for i, png in enumerate(paginas, 1):
+            pronto.append((d, i, len(paginas), png, legenda if i == 1 else f"{legenda} ({i}/{len(paginas)})"))
+    for d, i, n, png, legenda in pronto:
+        if so_guardar:
+            nome = f"alertas_{d:%Y-%m-%d}" + (f"_{i}" if n > 1 else "") + ".png"
+            open(nome, "wb").write(png)
+            print(f"Imagem guardada: {nome}")
+        else:
+            enviar_foto(png, legenda)
+    if vazios and not so_guardar:
+        enviar_telegram("\n".join(v.strip() for v in vazios))
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--simular", nargs=3, metavar=("LIGA", "CASA", "FORA"))
@@ -837,6 +927,7 @@ def main():
             bloco += "\n⚠️ " + " | ".join(r["notas"])
         return bloco
 
+    vazios, dias_alertas = [], []
     ordem = lambda x: (str(x[1].get("Time", "")) or "99:99", -x[2]["raros"])
     for k in range(DIAS_A_FRENTE + 1):
         d = hoje + pd.Timedelta(days=k)
@@ -852,6 +943,10 @@ def main():
         else:
             linhas.append(f"{titulo} {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {'1 entrou' if len(lista) == 1 else f'{len(lista)} entraram'} no filtro.")
             linhas += [bloco_jogo(liga, j, r, d) for liga, j, r in lista]
+        if lista:
+            dias_alertas.append((d, lista, n_an))
+        else:
+            vazios.append(linhas[-1])
     outros = sorted([a_ for a_ in alertas if pd.isna(a_[1].get("Date"))], key=ordem)
     if outros:
         linhas.append("\n📅 Data desconhecida:")
@@ -870,7 +965,13 @@ def main():
         texto += f"\n\nℹ️ O ficheiro de jogos tem datas de {datas_fx.min():%d/%m} a {datas_fx.max():%d/%m}."
 
     print(texto)
-    if not args.sem_telegram and (alertas or ENVIAR_SE_VAZIO):
+    enviado_img = False
+    if alertas and FORMATO_ALERTA in ("imagem", "ambos"):
+        try:
+            enviado_img = enviar_imagens(dias_alertas, vazios, outros, hoje, args.sem_telegram)
+        except Exception as e:           # a imagem nunca pode impedir o alerta: se falhar, vai o texto
+            print(f"AVISO: não consegui gerar/enviar a imagem ({type(e).__name__}: {e}); envio o texto.")
+    if not args.sem_telegram and (alertas or ENVIAR_SE_VAZIO) and (not enviado_img or FORMATO_ALERTA == "ambos"):
         enviar_telegram(texto)
     if args.auto:
         if upload is not None:

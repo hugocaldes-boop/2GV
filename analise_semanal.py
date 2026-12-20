@@ -158,15 +158,30 @@ def ler_historico(caminho=FICH_HISTORICO):
     return df
 
 
+def _ler_tabela(origem):
+    """Lê um CSV que pode ter vírgulas, ponto e vírgula ou tabulações (por exemplo, colado de uma folha)."""
+    sep = ","
+    if not str(origem).startswith("http"):
+        with open(origem, encoding="utf-8-sig") as f:
+            cab = f.readline()
+        if "\t" in cab and "," not in cab:
+            sep = "\t"
+        elif ";" in cab and "," not in cab:
+            sep = ";"
+    return pd.read_csv(origem, dtype=str, keep_default_na=False, sep=sep, encoding="utf-8-sig" if sep != "," else None)
+
+
 def ler_gv():
-    g = pd.read_csv(FICH_GV, dtype=str, keep_default_na=False) if os.path.exists(FICH_GV) else pd.DataFrame(columns=COL_GV)
+    g = _ler_tabela(FICH_GV) if os.path.exists(FICH_GV) else pd.DataFrame(columns=COL_GV)
     for c in COL_GV:
         if c not in g.columns:
             g[c] = ""
-    return g[COL_GV]
+    g = g[COL_GV]
+    return g[(g["casa"].str.strip() != "") & (g["data_jogo"].str.strip() != "")].reset_index(drop=True)   # sem linhas em branco
 
 
 def guardar_gv(g):
+    g = g[g["casa"].str.strip() != ""]
     g = g.sort_values(["data_jogo", "liga", "casa"], kind="stable")
     g.to_csv(FICH_GV, index=False, encoding="utf-8")
 
@@ -631,7 +646,7 @@ SINONIMOS = {"data_jogo": ["data_jogo", "data"], "casa": ["casa"], "fora": ["for
 
 def ler_estados(origem):
     try:
-        raw = pd.read_csv(origem, dtype=str, keep_default_na=False)
+        raw = _ler_tabela(origem)
     except Exception as e:
         print(f"AVISO: não consegui ler {origem}: {type(e).__name__}: {e}")
         return None
