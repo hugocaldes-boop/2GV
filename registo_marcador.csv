@@ -17,11 +17,11 @@ data_jogo,hora,liga,casa,fora,evento_espn,jogador,id_jogador,equipa,quota,golos_
 2026-12-19,17:30,SP1,Osasuna,Villarreal,401882760,Georges Mikautadze,300002,Villarreal,0.315,6,21,1.57,1.29,0.163,6.14,6.75,,Aimar Oroz,N,2026-12-19,N,S
 2026-12-19,18:00,P1,Alverca,Gil Vicente,401885366,Dawda Camara,329667,Alverca,0.372,6,12,1.26,1.2,0.1735,5.76,6.34,,Andreas Lausen,N,2026-12-19,N,N
 2026-12-19,18:00,P1,Alverca,Gil Vicente,401885366,Walace França,382870,Gil Vicente,0.521,4,7,1.2,1.26,0.2333,4.29,4.72,,Andreas Lausen,N,2026-12-19,S,N
-2026-12-20,11:30,I1,Fiorentina,Bologna,401874836,Mateo Pellegrino,312757,Fiorentina,0.272,6,14,1.45,1.18,0.1397,7.16,7.87,,,,2026-12-19,N,
-2026-12-20,11:30,I1,Fiorentina,Bologna,401874836,Samuel Mbangula,355997,Bologna,0.411,3,4,1.18,1.45,0.1706,5.86,6.45,,,,2026-12-19,S,
-2026-12-20,13:00,SP1,Vallecano,Malaga,401882759,Sergio Camello,276652,Vallecano,0.333,7,16,1.98,0.99,0.2101,4.76,5.24,,,,2026-12-19,N,
-2026-12-20,13:00,SP1,Vallecano,Malaga,401882759,Adrián Niño,373542,Malaga,0.65,7,15,0.99,1.98,0.2063,4.85,5.33,,,,2026-12-19,S,
-2026-12-20,14:00,I1,Venezia,Monza,401875118,Akor Adams,288472,Venezia,0.219,2,14,1.5,1.26,0.1116,8.96,9.86,,,,2026-12-19,N,
-2026-12-20,14:00,I1,Venezia,Monza,401875118,Gustavo Varela,384482,Monza,0.442,12,21,1.26,1.5,0.1886,5.3,5.83,,,,2026-12-19,S,
-2026-12-20,14:00,E0,Sunderland,Crystal Palace,401878738,Brian Brobbey,282229,Sunderland,0.361,3,7,1.42,1.19,0.1819,5.5,6.05,,,,2026-12-19,N,
-2026-12-20,14:00,E0,Sunderland,Crystal Palace,401878738,Jean-Philippe Mateta,241187,Crystal Palace,0.501,5,9,1.19,1.42,0.2117,4.72,5.2,,,,2026-12-19,S,
+2026-12-20,11:30,I1,Fiorentina,Bologna,401874836,Mateo Pellegrino,312757,Fiorentina,0.272,6,14,1.45,1.18,0.1397,7.16,7.87,,Mateo Pellegrino,S,2026-12-19,N,S
+2026-12-20,11:30,I1,Fiorentina,Bologna,401874836,Samuel Mbangula,355997,Bologna,0.411,3,4,1.18,1.45,0.1706,5.86,6.45,,Mateo Pellegrino,N,2026-12-19,S,N
+2026-12-20,13:00,SP1,Vallecano,Malaga,401882759,Sergio Camello,276652,Vallecano,0.333,7,16,1.98,0.99,0.2101,4.76,5.24,,Adrián Niño,N,2026-12-19,N,N
+2026-12-20,13:00,SP1,Vallecano,Malaga,401882759,Adrián Niño,373542,Malaga,0.65,7,15,0.99,1.98,0.2063,4.85,5.33,,Adrián Niño,S,2026-12-19,S,S
+2026-12-20,14:00,I1,Venezia,Monza,401875118,Akor Adams,288472,Venezia,0.219,2,14,1.5,1.26,0.1116,8.96,9.86,,Akor Adams,S,2026-12-19,N,S
+2026-12-20,14:00,I1,Venezia,Monza,401875118,Gustavo Varela,384482,Monza,0.442,12,21,1.26,1.5,0.1886,5.3,5.83,,Akor Adams,N,2026-12-19,S,S
+2026-12-20,14:00,E0,Sunderland,Crystal Palace,401878738,Brian Brobbey,282229,Sunderland,0.361,3,7,1.42,1.19,0.1819,5.5,6.05,,Darío Osorio,N,2026-12-19,N,N
+2026-12-20,14:00,E0,Sunderland,Crystal Palace,401878738,Jean-Philippe Mateta,241187,Crystal Palace,0.501,5,9,1.19,1.42,0.2117,4.72,5.2,,Darío Osorio,N,2026-12-19,S,N
