@@ -43,6 +43,8 @@ import pandas as pd
 import requests
 from concurrent.futures import ThreadPoolExecutor
 
+from analise_semanal import p_eventos
+
 # ============================ CONFIGURAÇÃO ============================
 LIGAS = {   # primeiras divisões + 2. Bundesliga (as outras segundas divisões foram retiradas do filtro)
     "E0": "Premier League", "SP1": "La Liga", "D1": "Bundesliga", "D2": "2. Bundesliga", "I1": "Serie A", "F1": "Ligue 1",
@@ -84,7 +86,15 @@ EXIGIR_AMBOS = True     # True = BTTS E raros; False = qualquer um dos dois
 # FILTRO PRINCIPAL (desde o backtest de 6066 jogos): "mercado" = probabilidade dos 9 resultados raros calculada
 # a partir das odds (Poisson puro com os golos esperados do mercado). Foi a única métrica com poder de separação
 # claro (AUC 0,57; top 10% = 22,6% de acertos contra 15,0% da base). "modelo" = critérios antigos (BTTS + raros).
-MODO_FILTRO = "mercado_2gv"     # "mercado_2gv" | "mercado" (9 raros pelo mercado) | "modelo" (critérios antigos)
+# "mercado_lider" = probabilidade, pelo mercado, de uma equipa chegar a +2 e NÃO acabar a ganhar (empata ou perde). É o único
+# caso que dá dinheiro: no 2GV antigo também contava o líder que se deixa empatar e ainda ganha (ex.: 6-5), que não paga nada extra.
+MODO_FILTRO = "mercado_lider"   # "mercado_lider" | "mercado_2gv" | "mercado" (9 raros pelo mercado) | "modelo" (critérios antigos)
+# Em 205 jogos (7 a 21/12/2026): média 3,8%, máximo 6,6%; >= 5% = 26 jogos; >= 5,5% = 12 jogos.
+# Um jogo só compensa se a perda inicial for menor que p / (1 + p): p = 5% -> 4,8%; p = 5,5% -> 5,2%; p = 6% -> 5,7%.
+# Se mudares estes dois limites, muda também LIM_FILTRO e LIM_ESTRELA em analise_semanal.py.
+LIM_MERCADO_LIDER = 0.05
+LIM_ESTRELA_LIDER = 0.055  # ⭐
+# --- os dois limites seguintes só são usados em MODO_FILTRO = "mercado_2gv" ---
 # Teste 4 do backtest (6066 jogos): 2GV real estimado = 4,7% na base; top 10% do mercado = 7,0%; top 5% (>= 0,064) = 7,6%;
 # top 2% (>= 0,072) = 10,3%. O filtro antigo ficou em 5,1% (igual à base). Equilíbrio sem reaposta = 11,1%.
 LIM_MERCADO_P2GV = 0.06    # 2GV real pelo mercado >= 6% (~top 7%: ~3 jogos/semana, mais ao fim de semana). 0,055 = ~5; 0,05 = ~8; 0,07 = ~1
@@ -386,9 +396,10 @@ def analisar(hist, casa, fora, hoje, normalizar=None, liga=None, odds=None):
         Pm = np.outer(pmf(lm[0]), pmf(lm[1]))
         rp = float(sum(Pm[a_, b_] for a_, b_ in RAROS))   # Poisson puro, igual ao do backtest (teste 3)
         mercado = {"lam_c": lm[0], "lam_f": lm[1], "btts": bm, "raros": rm, "raros_p": rp,
-                   "p2gv": prob_2gv(lm[0], lm[1])}
+                   "p2gv": prob_2gv(lm[0], lm[1]), "p_lider": p_eventos(lm[0], lm[1])[1]}
     return {"lam_c": lam_c, "lam_f": lam_f, "beta": beta, "freq": freq, "mercado": mercado,
-            "btts": btts, "raros": raros, "p2gv": prob_2gv(lam_c, lam_f), "soma": M.sum(),
+            "btts": btts, "raros": raros, "p2gv": prob_2gv(lam_c, lam_f),
+            "p_lider": p_eventos(lam_c, lam_f)[1], "soma": M.sum(),
             "liga": (hist.FTHG.mean(), hist.FTAG.mean(), len(hist), hist.Date.min(), hist.Date.max()),
             "equipas": (h10.FTHG.mean(), h10.FTAG.mean(), a10.FTAG.mean(), a10.FTHG.mean()),
             "h10": h10, "a10": a10, "notas": notas}
@@ -586,10 +597,18 @@ def guardar_historico(registos, hoje):
     df.to_csv(FICHEIRO_HISTORICO, index=False, encoding="utf-8")
 
 
+def metrica_filtro():
+    """(campo, limiar, limiar da ⭐, rótulo) da probabilidade usada no filtro e mostrada em destaque nos alertas."""
+    if MODO_FILTRO == "mercado_lider":
+        return "p_lider", LIM_MERCADO_LIDER, LIM_ESTRELA_LIDER, "Líder não ganha"
+    return "p2gv", LIM_MERCADO_P2GV, LIM_ESTRELA_P2GV, "2GV"
+
+
 def cumpre(r):
-    if MODO_FILTRO == "mercado_2gv":
+    if MODO_FILTRO in ("mercado_lider", "mercado_2gv"):
         mk = r.get("mercado")
-        return bool(mk) and mk["p2gv"] >= LIM_MERCADO_P2GV           # sem odds no ficheiro = não entra
+        campo, lim, _, _ = metrica_filtro()
+        return bool(mk) and mk[campo] >= lim                         # sem odds no ficheiro = não entra
     if MODO_FILTRO == "mercado":
         mk = r.get("mercado")
         return bool(mk) and mk["raros_p"] >= LIM_MERCADO_RAROS
@@ -712,7 +731,7 @@ def simular(liga, casa, fora, hoje):
         print(f"\n--- {'NORMALIZADO (β automático)' if norm else 'SEM normalizar (β=1, como na folha)'} ---")
         print(f"Golos esperados: {r['lam_c']:.2f} - {r['lam_f']:.2f} | β={r['beta']:.3f} | soma da matriz={r['soma']:.2%}")
         print("Frequências 0-0/1-0/0-1/1-1:", {f"{k[0]}-{k[1]}": f"{v:.2%}" for k, v in r["freq"].items()})
-        print(f"BTTS={r['btts']:.1%}  Raros={r['raros']:.2%}  2GV real={r['p2gv']:.1%}")
+        print(f"BTTS={r['btts']:.1%}  Raros={r['raros']:.2%}  2GV real={r['p2gv']:.1%}  Líder não ganha={r['p_lider']:.1%}")
 
 
 def simular_euro(casa, fora, hoje):
@@ -767,10 +786,11 @@ def dados_cartao(liga, j, r, d, hoje):
     """Dados de um jogo para o cartão: usa os números do mercado (os do filtro) e, sem odds, os do modelo."""
     mk = r.get("mercado")
     f = mk if mk else r
+    campo, _, lim_estrela, rotulo = metrica_filtro()
     return {"liga": nome_liga(liga), "liga_cod": liga, "data": f"{d:%Y-%m-%d}" if d is not None else "",
             "hora": str(j.get("Time", "")), "casa": j.HomeTeam, "fora": j.AwayTeam,
-            "p2gv": f["p2gv"], "btts": f["btts"], "lam_c": f["lam_c"], "lam_f": f["lam_f"],
-            "estrela": bool(mk and mk["p2gv"] >= LIM_ESTRELA_P2GV), "aviso": bool(r.get("notas")),
+            "prob": f[campo], "rotulo": rotulo, "btts": f["btts"], "lam_c": f["lam_c"], "lam_f": f["lam_f"],
+            "estrela": bool(mk and mk[campo] >= lim_estrela), "aviso": bool(r.get("notas")),
             "h2h": h2h_jogos(liga, j.HomeTeam, j.AwayTeam, hoje), "h2h_epocas": H2H_EPOCAS}
 
 
@@ -790,15 +810,18 @@ def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
     import cartao_alertas
     if outros:
         raise ValueError("há jogos sem data; envio em texto")
-    if MODO_FILTRO == "mercado_2gv":
-        subtitulo = f"Probabilidade de 2GV pelo mercado · filtro {LIM_MERCADO_P2GV * 100:g}% ou mais".replace(".", ",")
+    _, lim, lim_estrela, _ = metrica_filtro()
+    if MODO_FILTRO == "mercado_lider":
+        subtitulo = f"Prob. de uma equipa a +2 não ganhar, pelo mercado · filtro {lim * 100:g}% ou mais".replace(".", ",")
+    elif MODO_FILTRO == "mercado_2gv":
+        subtitulo = f"Probabilidade de 2GV pelo mercado · filtro {lim * 100:g}% ou mais".replace(".", ",")
     else:
         subtitulo = "Jogos que cumprem os critérios do filtro"
     pl = lambda n: f"{n} jogo" if n == 1 else f"{n} jogos"
     pronto = []
     for d, lista, n_an in dias_alertas:
         cartoes = [dados_cartao(liga, j, r, d, hoje) for liga, j, r in lista]
-        paginas = cartao_alertas.gerar_paginas(cartoes, d, subtitulo, LIM_ESTRELA_P2GV)
+        paginas = cartao_alertas.gerar_paginas(cartoes, d, subtitulo, lim_estrela)
         legenda = f"📅 {nome_dia(d, hoje)}: {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {len(lista)} no filtro."
         for i, png in enumerate(paginas, 1):
             pronto.append((d, i, len(paginas), png, legenda if i == 1 else f"{legenda} ({i}/{len(paginas)})"))
@@ -904,7 +927,9 @@ def main():
     pl = lambda n: f"{n} jogo" if n == 1 else f"{n} jogos"
     no_ficheiro = fx.groupby(fx.Date.dt.normalize()).size()
     linhas = [f"⚽ Alertas {hoje:%d/%m/%Y} — {pl(analisados)} analisado{'' if analisados == 1 else 's'}, {len(alertas)} no filtro",
-              (f"Critério: 2GV real pelo mercado ≥ {LIM_MERCADO_P2GV:.1%} (⭐ = ≥ {LIM_ESTRELA_P2GV:.0%})" if MODO_FILTRO == "mercado_2gv" else
+              (f"Critério: equipa a +2 que não acaba a ganhar, pelo mercado ≥ {LIM_MERCADO_LIDER:.1%} (⭐ = ≥ {LIM_ESTRELA_LIDER:.1%})"
+               if MODO_FILTRO == "mercado_lider" else
+               f"Critério: 2GV real pelo mercado ≥ {LIM_MERCADO_P2GV:.1%} (⭐ = ≥ {LIM_ESTRELA_P2GV:.0%})" if MODO_FILTRO == "mercado_2gv" else
                f"Critério: probabilidade de resultados raros pelo mercado ≥ {LIM_MERCADO_RAROS:.0%}"
                if MODO_FILTRO == "mercado" else
                f"Critérios: BTTS ≥ {LIM_BTTS:.0%} {'e' if EXIGIR_AMBOS else 'ou'} raros ≥ {LIM_RAROS:.0%}")]
@@ -912,7 +937,8 @@ def main():
     def bloco_jogo(liga, j, r, d):
         etiqueta = f"{nome_dia(d, hoje, curto=True)} " if d is not None else ""
         mk0 = r.get("mercado")
-        estrela = "⭐ " if mk0 and mk0["p2gv"] >= LIM_ESTRELA_P2GV else ""
+        campo, _, lim_estrela, _ = metrica_filtro()
+        estrela = "⭐ " if mk0 and mk0[campo] >= lim_estrela else ""
         bloco = (f"\n{estrela}{nome_liga(liga)} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
                  f"BTTS {r['btts']:.1%} (odd {odd(r['btts']):.2f}) | "
                  f"Resultados raros {r['raros']:.1%} (odd {odd(r['raros']):.2f})")
@@ -922,7 +948,7 @@ def main():
         mk = r.get("mercado")
         if mk:
             bloco += (f"\n📈 Mercado: golos {mk['lam_c']:.2f} - {mk['lam_f']:.2f} | BTTS {mk['btts']:.1%} | "
-                      f"raros {mk['raros_p']:.1%} | 2GV {mk['p2gv']:.1%} (odd {odd(mk['p2gv']):.2f})")
+                      f"raros {mk['raros_p']:.1%} | 2GV {mk['p2gv']:.1%} | líder não ganha {mk['p_lider']:.1%} (odd {odd(mk['p_lider']):.2f})")
         if r.get("notas"):
             bloco += "\n⚠️ " + " | ".join(r["notas"])
         return bloco

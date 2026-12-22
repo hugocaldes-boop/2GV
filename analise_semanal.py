@@ -6,7 +6,7 @@ PARTE 1 - CALIBRAÇÃO (automática, sem trabalho teu)
   Para cada jogo do historico_jogos.csv que já tem resultado, vai buscar à ESPN a ordem e o minuto dos golos e
   decide se houve 2GV (uma equipa esteve a ganhar por 2+ golos e não acabou a ganhar). Guarda em gv_real.csv.
   Jogos em que uma das equipas marcou menos de 2 golos não podem ter 2GV, e entram sem consultar nada.
-  Depois compara o 2GV REAL com o 2GV PREVISTO pelo mercado (m_p2gv), por escalão, e calcula:
+  Depois compara o REAL com o PREVISTO pelo mercado, por escalão de 'líder não acaba a ganhar' (o filtro do robô), e calcula:
     - o fator de correção k = real / previsto (com intervalo de confiança);
     - o lucro esperado por jogo para a tua perda inicial, com intervalo de confiança;
     - o limiar mínimo que compensa com esse k, e quantos jogos faltam para ter certeza.
@@ -46,11 +46,11 @@ sys.path.insert(0, PASTA)
 FICH_HISTORICO = os.path.join(PASTA, "historico_jogos.csv")
 FICH_GV = os.path.join(PASTA, "gv_real.csv")
 FICH_ESTADOS = os.path.join(PASTA, "registo_estados.csv")
-LIM_FILTRO = 0.06           # o mesmo limiar do robô (alertas_futebol.py)
-LIM_ESTRELA = 0.07
+LIM_FILTRO = 0.05           # 'líder não acaba a ganhar' pelo mercado: o mesmo limiar do robô (LIM_MERCADO_LIDER em alertas_futebol.py)
+LIM_ESTRELA = 0.055         # LIM_ESTRELA_LIDER em alertas_futebol.py
 PERDA_INICIAL = 0.075       # perda média ao apostar nos 3 resultados antes do jogo (muda com --perda)
 ODD_MIN_REAPOSTA = 1.30     # regra pessoal: não reaposta abaixo disto
-ESCALOES = [(0.0, 0.04), (0.04, 0.05), (0.05, 0.06), (0.06, 0.07), (0.07, 1.0)]
+ESCALOES = [(0.0, 0.03), (0.03, 0.04), (0.04, 0.05), (0.05, 0.055), (0.055, 1.0)]
 MIN_EVENTOS_DECISAO = 8     # com menos 2GV reais do que isto, o relatório diz sempre "amostra pequena"
 LIGAS_ESPN = {"E0": "eng.1", "SP1": "esp.1", "D1": "ger.1", "D2": "ger.2", "I1": "ita.1", "F1": "fra.1",
               "N1": "ned.1", "P1": "por.1", "B1": "bel.1", "SC0": "sco.1", "T1": "tur.1", "G1": "gre.1"}
@@ -499,11 +499,11 @@ def relatorio_calibracao(D, pend, L, hoje):
     if pend:
         res.append(f"⚠️ {len(pend)} jogo(s) com 2+ golos de cada lado ainda sem sequência. Ficam de fora, por isso os números reais podem estar subestimados.")
 
-    F = D[D.p1 >= LIM_FILTRO]
-    E = D[D.p1 >= LIM_ESTRELA]
-    O = D[D.p1 < LIM_FILTRO]
+    F = D[D.p2 >= LIM_FILTRO]
+    E = D[D.p2 >= LIM_ESTRELA]
+    O = D[D.p2 < LIM_FILTRO]
     res.append("")
-    for nome, d in ((f"Filtro ≥{pc(LIM_FILTRO, 0)} (alertas)", F), (f"⭐ ≥{pc(LIM_ESTRELA, 0)}", E), (f"Fora do filtro", O)):
+    for nome, d in ((f"Filtro ≥{pc(LIM_FILTRO)} (alertas)", F), (f"⭐ ≥{pc(LIM_ESTRELA)}", E), (f"Fora do filtro", O)):
         res += _linha_grupo(nome, d)
 
     t1, t2 = _grupo(D, "y1", "p1"), _grupo(D, "y2", "p2")
@@ -514,11 +514,10 @@ def relatorio_calibracao(D, pend, L, hoje):
         res.append(f"Fator de correção (real ÷ previsto): 2GV {nr(t1['razao'])} [{nr(a1)}; {nr(a2)}] · líder não ganhou {nr(t2['razao'])} [{nr(b1)}; {nr(b2)}]")
     res.append(f"O dinheiro vem de 'líder não acabou a ganhar'. Com perda inicial de {pc(L)}, o break-even é {pc(be)} desses jogos.")
     if t2 and t2["k"] >= MIN_EVENTOS_DECISAO and t2["razao"] > 0:
-        rel = float((D.p2 / D.p1).replace([np.inf, -np.inf], np.nan).dropna().mean())    # P(não ganhou) / P(2GV) do modelo
-        lim = be / (t2["razao"] * rel)
-        lo_ = be / (t2["razao_ic"][1] * rel) if t2["razao_ic"][1] > 0 else float("nan")
-        hi_ = be / (t2["razao_ic"][0] * rel) if t2["razao_ic"][0] > 0 else float("nan")
-        res.append(f"Limiar do filtro (2GV do mercado) que compensa com estes dados: ≥ {pc(lim)}"
+        lim = be / t2["razao"]
+        lo_ = be / t2["razao_ic"][1] if t2["razao_ic"][1] > 0 else float("nan")
+        hi_ = be / t2["razao_ic"][0] if t2["razao_ic"][0] > 0 else float("nan")
+        res.append(f"Limiar do filtro (líder não ganha, pelo mercado) que compensa com estes dados: ≥ {pc(lim)}"
                    + (f" [{pc(lo_)}; {pc(hi_)}]" if not math.isnan(hi_) else f" [{pc(lo_)}; sem limite superior]"))
 
     res.append("")
@@ -556,11 +555,11 @@ def relatorio_calibracao(D, pend, L, hoje):
         res.append(f"{sem} {txt}")
 
     # --- detalhe ---
-    det.append("Por escalão do mercado (m_p2gv):")
+    det.append("Por escalão do mercado (líder não ganha):")
     det.append(f"{'escalão':>10} {'n':>4} | {'2GV prev':>8} {'real':>6} {'k':>5} | {'líder não ganhou: prev':>22} {'real':>6} {'k':>5}")
     for lo_, hi_ in ESCALOES:
-        d = D[(D.p1 >= lo_) & (D.p1 < hi_)]
-        nome = f"<{pc(hi_, 0)}" if lo_ == 0 else (f"≥{pc(lo_, 0)}" if hi_ >= 1 else f"{pc(lo_, 0)}–{pc(hi_, 0)}")
+        d = D[(D.p2 >= lo_) & (D.p2 < hi_)]
+        nome = f"<{pc(hi_)}" if lo_ == 0 else (f"≥{pc(lo_)}" if hi_ >= 1 else f"{pc(lo_)}–{pc(hi_)}")
         if len(d) == 0:
             det.append(f"{nome:>10} {0:>4}")
             continue
@@ -568,9 +567,9 @@ def relatorio_calibracao(D, pend, L, hoje):
         det.append(f"{nome:>10} {len(d):>4} | {pc(d.p1.mean()):>8} {pc(d.y1.mean()):>6} {nr(d.y1.sum() / d.p1.sum()):>5} | "
                    f"{pc(d2.p2.mean()):>22} {pc(d2.y2.mean()):>6} {nr(d2.y2.sum() / d2.p2.sum()) if len(d2) and d2.p2.sum() > 0 else '—':>5}")
     det.append("")
-    det.append("Limiar (jogos com m_p2gv ≥ t): n · 2GV real · líder não ganhou real · lucro esperado/jogo")
-    for t in (0.045, 0.05, 0.055, 0.06, 0.065, 0.07, 0.08):
-        d = D[D.p1 >= t].dropna(subset=["y2"])
+    det.append("Limiar (jogos com 'líder não ganha' pelo mercado ≥ t): n · 2GV real · líder não ganhou real · lucro esperado/jogo")
+    for t in (0.03, 0.035, 0.04, 0.045, 0.05, 0.055, 0.06):
+        d = D[D.p2 >= t].dropna(subset=["y2"])
         if len(d):
             ev = ev_jogo(d.y2.mean(), L)
             det.append(f"  ≥{pc(t)}: {len(d):>4} jogos · {pc(d.y1.mean())} · {pc(d.y2.mean())} · {'+' if ev >= 0 else ''}{pc(ev)}")
@@ -579,9 +578,9 @@ def relatorio_calibracao(D, pend, L, hoje):
         det.append("")
         det.append("Jogos com 2GV:")
         for r in ocor.itertuples():
-            dentro = "no filtro" if r.p1 >= LIM_FILTRO else "FORA do filtro"
+            dentro = "no filtro" if r.p2 >= LIM_FILTRO else "FORA do filtro"
             ng = "líder não ganhou" if r.y2 == 1 else ("líder acabou a ganhar" if r.y2 == 0 else "?")
-            det.append(f"  {r.data_jogo[8:]}/{r.data_jogo[5:7]} {r.casa}–{r.fora} {r.resultado} · mercado {pc(r.p1)} · {dentro} · {ng}")
+            det.append(f"  {r.data_jogo[8:]}/{r.data_jogo[5:7]} {r.casa}–{r.fora} {r.resultado} · mercado {pc(r.p2)} · {dentro} · {ng}")
     if pend:
         det.append("")
         det.append("Sem sequência (2+ golos de cada lado). Podes acrescentar a gv_real.csv uma linha por jogo (gv=S/N, nao_ganhou=S/N, fonte=manual):")

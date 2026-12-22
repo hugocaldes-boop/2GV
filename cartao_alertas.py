@@ -317,7 +317,7 @@ def _cartao(j):
     st = bool(j.get("estrela"))
     estrela = f"<i>{_estrela_svg()}</i>" if st else ""
     aviso = '<em>⚠</em>' if j.get("aviso") else ""
-    pbar = max(4, min(100, 100 * j["p2gv"] / 0.12))
+    pbar = max(4, min(100, 100 * j["prob"] / (0.12 if j["rotulo"] == "2GV" else 0.10)))
     mc, mf = (j.get("mais2_c"), j.get("mais2_f"))
     if mc is None:
         mc, mf = mais2(j["lam_c"], j["lam_f"])
@@ -326,8 +326,8 @@ def _cartao(j):
   <div class="l2"><div class="eq">{_emblema(j, 'c', j['casa'])}{_nome(j['casa'])}</div><div class="vs">vs</div>
     <div class="eq dir">{_emblema(j, 'f', j['fora'])}{_nome(j['fora'])}</div></div>
   <div class="l3">
-    <div class="gv"><div class="t"><small>2GV</small><b>{pc(j['p2gv'])}</b></div><div class="bar"><i style="width:{pbar:.0f}%"></i></div></div>
-    <div class="col a"><small>Odd justa</small><b>{nr(1 / j['p2gv'])}</b></div>
+    <div class="gv"><div class="t"><small>{html.escape(j['rotulo'])}</small><b>{pc(j['prob'])}</b></div><div class="bar"><i style="width:{pbar:.0f}%"></i></div></div>
+    <div class="col a"><small>Odd justa</small><b>{nr(1 / j['prob'])}</b></div>
     <div class="col b"><small>BTTS</small><b>{pc(j['btts'])}</b></div>
     <div class="col c"><small>Golos esp.</small><b>{nr(j['lam_c'])} – {nr(j['lam_f'])}</b></div>
   </div>
@@ -339,13 +339,13 @@ def _cartao(j):
 
 
 def _pagina_html(jogos, dia_txt, total, pag, n_pag, subtitulo, lim_estrela, rodape):
-    estrelas = sorted([j for j in jogos if j.get("estrela")], key=lambda j: -j["p2gv"])[:3] if pag == 1 else []
+    estrelas = sorted([j for j in jogos if j.get("estrela")], key=lambda j: -j["prob"])[:3] if pag == 1 else []
     faixa = ""
     if estrelas:
         itens = "".join(f'<div class="it"><div style="min-width:0"><div class="n">{html.escape(j["casa"])} – {html.escape(j["fora"])}</div>'
                         f'<div class="l">{html.escape(j["liga"])} · {html.escape(str(j.get("hora", "")))}</div></div>'
-                        f'<div class="p">{pc(j["p2gv"])}</div></div>' for j in estrelas)
-        faixa = f'<div class="estrelas"><div class="rot">{_estrela_svg(t=19)}{pc(lim_estrela, 0)}+</div>{itens}</div>'
+                        f'<div class="p">{pc(j["prob"])}</div></div>' for j in estrelas)
+        faixa = f'<div class="estrelas"><div class="rot">{_estrela_svg(t=19)}{f'{lim_estrela * 100:g}%'.replace('.', ',')}+</div>{itens}</div>'
     cartoes = "".join(_cartao(j) for j in jogos)
     marca = f"{total}" if n_pag == 1 else f"{total}"
     pag_txt = "" if n_pag == 1 else f' <span style="margin-left:4px">{pag}/{n_pag}</span>'
@@ -402,7 +402,7 @@ def gerar_paginas(jogos, dia, subtitulo, lim_estrela, rodape=None, com_espn=True
     """jogos: lista de dicionários (ver _cartao). Devolve a lista de PNG (bytes), 10 jogos por imagem."""
     if com_espn:
         juntar_espn(jogos)
-    rodape = rodape or "2GV = equipa a +2 que depois empata ou perde · 0→+2 = prob. de chegar a +2 · H2H = últimos 2 jogos"
+    rodape = rodape or "Líder não ganha = equipa a +2 que acaba por empatar ou perder · 0→+2 = prob. de chegar a +2 · H2H = últimos 2 jogos"
     if any(j.get("aviso") for j in jogos):
         rodape += " · ⚠ = amostra pequena"
     paginas = [jogos[i:i + JOGOS_POR_PAGINA] for i in range(0, len(jogos), JOGOS_POR_PAGINA)] or [[]]
@@ -414,6 +414,7 @@ def gerar_paginas(jogos, dia, subtitulo, lim_estrela, rodape=None, com_espn=True
 
 # ------------------------------ demonstração ------------------------------
 def _demo_jogos():
+    from analise_semanal import p_eventos
     f = lambda *a: a
     base = [
         ("Eredivisie", "11:15", "Nijmegen", "Den Haag", .061, .629, 2.39, 1.16, .591, .419, None),
@@ -428,16 +429,17 @@ def _demo_jogos():
         ("Serie A", "19:45", "Atalanta", "Napoli", .071, .573, 1.67, 1.66, .218, .712, "ATA 2-1 NAP (02/26) · NAP 3-1 ATA (11/25)"),
     ]
     out = []
-    for liga, hora, c, f_, p, b, lc, lf, m2c, m2f, h2h in base:
-        out.append({"liga": liga, "hora": hora, "casa": c, "fora": f_, "p2gv": p, "btts": b, "lam_c": lc, "lam_f": lf,
+    for liga, hora, c, f_, _, b, lc, lf, m2c, m2f, h2h in base:
+        q = p_eventos(lc, lf)[1]
+        out.append({"liga": liga, "hora": hora, "casa": c, "fora": f_, "prob": q, "rotulo": "Líder não ganha", "btts": b, "lam_c": lc, "lam_f": lf,
                     "mais2_c": m2c, "mais2_f": m2f, "h2h_txt": h2h if h2h else "sem jogos entre as duas nas últimas 8 épocas",
-                    "estrela": p >= .07 - 1e-9 and p != .0698})
+                    "estrela": q >= .055})
     return out
 
 
 if __name__ == "__main__":
     if "--demo" in sys.argv:
-        png = gerar_paginas(_demo_jogos(), datetime(2026, 12, 20), "Probabilidade de 2GV pelo mercado · filtro 6% ou mais", 0.07,
+        png = gerar_paginas(_demo_jogos(), datetime(2026, 12, 20), "Prob. de uma equipa a +2 não ganhar, pelo mercado · filtro 5% ou mais", 0.055,
                             com_espn="--espn" in sys.argv)[0]
         open("demo_alertas.png", "wb").write(png)
         print("demo_alertas.png", len(png) // 1024, "KB")
