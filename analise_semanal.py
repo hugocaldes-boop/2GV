@@ -24,7 +24,9 @@ PARTE 2 - REAPOSTAS
 PARTE 3 - 1GV COM MARCADOR
   Apostas nos 3 resultados às odds normais e escolhes um marcador por equipa; se ele fizer o PRIMEIRO golo do jogo, a aposta
   na equipa dele é paga logo. Paga a dobrar quando o marcador escolhido abre o marcador e a equipa dele não ganha.
-  Usa os jogos e as probabilidades de registo_marcador.csv e compara o previsto com o que aconteceu.
+  Usa as probabilidades de registo_marcador.csv e compara o previsto com o que aconteceu.
+  Só contam os jogos de jogos_1gv.csv (data_jogo,casa,fora,perda_pct), porque a casa não tem 1GV em todos. perda_pct é a perda
+  inicial desse jogo em % (ex.: 7.4); vazia = usa a de --perda.
 
 Uso:
   python analise_semanal.py                       # relatório completo no ecrã (vai à ESPN buscar o que falta)
@@ -55,6 +57,7 @@ FICH_HISTORICO = os.path.join(PASTA, "historico_jogos.csv")
 FICH_GV = os.path.join(PASTA, "gv_real.csv")
 FICH_ESCAPARAM = os.path.join(PASTA, "gv_escaparam.csv")   # 2GV registados à mão que não vieram no alerta
 FICH_MARCADOR = os.path.join(PASTA, "registo_marcador.csv")   # marcadores do 1.º golo (marcador.py)
+FICH_1GV = os.path.join(PASTA, "jogos_1gv.csv")   # jogos em que a casa tinha 1GV (indicados à mão)
 FICH_ESTADOS = os.path.join(PASTA, "registo_estados.csv")
 LIM_FILTRO = 0.05           # 'líder não acaba a ganhar' pelo mercado: o mesmo limiar do robô (LIM_MERCADO_LIDER em alertas_futebol.py)
 LIM_ESTRELA = 0.055         # LIM_ESTRELA_LIDER em alertas_futebol.py
@@ -682,16 +685,40 @@ def dataset_1gv(h):
     return pd.DataFrame(linhas, columns=cols)
 
 
-def relatorio_1gv(M, L):
+def ler_jogos_1gv():
+    cols = ["data_jogo", "casa", "fora", "perda_pct"]
+    d = _ler_tabela(FICH_1GV) if os.path.exists(FICH_1GV) else pd.DataFrame(columns=cols)
+    for c in cols:
+        if c not in d.columns:
+            d[c] = ""
+        d[c] = d[c].fillna("").astype(str).str.strip()
+    d = d[(d.casa != "") & (d.data_jogo != "")].drop_duplicates(["data_jogo", "casa", "fora"], keep="last")
+    d["perda"] = d.perda_pct.map(_num).abs() / 100
+    return d.reset_index(drop=True)
+
+
+def relatorio_1gv(M, disp, L, hoje):
+    """M = todos os jogos terminados com marcadores registados; disp = jogos em que a casa tinha 1GV. Só contam os comuns."""
+    if len(disp) == 0:
+        return ["⚽ 1GV com marcador: ainda não há jogos indicados em jogos_1gv.csv."]
+    chave = ["data_jogo", "casa", "fora"]
+    T = disp.merge(M, on=chave, how="left")
+    faltam = T[T.p.isna() & (T.data_jogo < f"{hoje:%Y-%m-%d}")]
+    M = T[T.p.notna()].copy()
+    aviso = [f"  ⚠️ sem dados para {len(faltam)} jogo(s) já passado(s) (nome diferente, liga não seguida ou resultado por chegar): "
+             + "; ".join(f"{r.casa}–{r.fora}" for r in faltam.head(6).itertuples())] if len(faltam) else []
     if len(M) == 0:
-        return ["⚽ 1GV com marcador: ainda sem jogos terminados no registo."]
+        return ["⚽ 1GV com marcador: ainda sem jogos terminados entre os indicados."] + aviso
+    M["dobro"], M["acertou"] = M.dobro.astype(bool), M.acertou.astype(bool)
+    M["perda"] = M.perda.fillna(L)
+    L = float(M.perda.mean())
     n, k, ac = len(M), int(M.dobro.sum()), int(M.acertou.sum())
     lo, hi = wilson(k, n)
-    out = [f"⚽ 1GV com marcador: {n} jogos terminados",
+    out = [f"⚽ 1GV com marcador: {n} jogos com 1GV na casa, terminados",
            f"  marcador escolhido fez o 1.º golo: {ac} (previsto {nr(M.p_marc.sum(), 1)})",
            f"  pagavam a dobrar: {k} (previsto {nr(M.p.sum(), 1)}) · real {pc(k / n)} [{pc(lo)}; {pc(hi)}] · previsto {pc(M.p.mean())}",
-           f"  com perda de {pc(L)} precisas de {pc(L / (1 - L))}; perda máxima que compensa pelo previsto: {pc(M.p.mean() / (1 + M.p.mean()))}",
-           f"  resultado a 100 € por jogo: {100 * (k * (1 - L) - n * L):+.0f} € · esperado pelo modelo: {100 * (M.p.sum() * (1 - L) - n * L):+.0f} €"]
+           f"  com perda média de {pc(L)} precisas de {pc(L / (1 - L))}; perda máxima que compensa pelo previsto: {pc(M.p.mean() / (1 + M.p.mean()))}",
+           f"  resultado a 100 € por jogo: {100 * (M.dobro * (1 - M.perda) - M.perda).sum():+.0f} € · esperado pelo modelo: {100 * (M.p * (1 - M.perda) - M.perda).sum():+.0f} €"]
     for r in M[M.dobro].sort_values("data_jogo", ascending=False).head(8).itertuples():
         out.append(f"  {r.data_jogo[8:]}/{r.data_jogo[5:7]} {r.casa}–{r.fora} {r.resultado} · {r.quem}")
     if k < 25:
@@ -702,7 +729,7 @@ def relatorio_1gv(M, L):
         out.append("  🔴 mesmo o limite de cima do intervalo não compensa com esta perda.")
     else:
         out.append("  🟡 indeciso: o intervalo ainda apanha o ponto de equilíbrio.")
-    return out
+    return out + aviso
 
 
 # ------------------------------ PARTE 2a: taxas reais do campo ------------------------------
@@ -911,7 +938,7 @@ def main():
 
     resumo, detalhe = relatorio_calibracao(D, pend, L, hoje)
     escaparam = relatorio_escaparam(h, D, ler_escaparam(), L)
-    um_gv = relatorio_1gv(dataset_1gv(h), L)
+    um_gv = relatorio_1gv(dataset_1gv(h), ler_jogos_1gv(), L, hoje)
     campo = relatorio_campo(g)
     origem = a.estados or os.environ.get("REGISTO_ESTADOS_URL") or (FICH_ESTADOS if os.path.exists(FICH_ESTADOS) else None)
     E = ler_estados(origem) if origem else None

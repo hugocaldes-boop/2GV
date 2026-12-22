@@ -267,10 +267,10 @@ def analisar_dia(hoje, diagnostico=False):
                     "odd_minima": round(MARGEM_VALOR / prob, 2), "lesao": p["lesao"], "lado": lado,
                     "cumpre": "S" if p["quota"] >= MIN_QUOTA and prob >= MIN_PROB else "N"})
     C = pd.DataFrame(candidatos)
-    # só os jogos em que pelo menos um jogador cumpre os critérios; mostra o melhor de cada equipa
+    # destaque = jogos em que pelo menos um jogador cumpre os critérios: só esses vão na mensagem.
+    # O registo guarda todos os jogos, porque só se sabe depois quais tinham 1GV na casa (jogos_1gv.csv).
     if len(C):
-        com_destaque = set(C.loc[C.cumpre == "S", "evento_espn"])
-        C = C[C.evento_espn.isin(com_destaque)]
+        C["destaque"] = C.evento_espn.isin(set(C.loc[C.cumpre == "S", "evento_espn"]))
         C = C.assign(_o=C.lado.map({"casa": 0, "fora": 1})).sort_values(["data_jogo", "hora", "evento_espn", "_o"])
         C = C.drop(columns="_o")
     return C, sem_ligacao, sem_odds
@@ -405,7 +405,7 @@ def main():
     R = preencher_resultados(ler_registo(), hoje)
     C, sem_ligacao, sem_odds = analisar_dia(hoje, diagnostico=args.diagnostico)
     R = guardar_registo(R, C)
-    texto = mensagem(C, hoje, sem_ligacao, sem_odds, R)
+    texto = mensagem(C[C.destaque] if len(C) else C, hoje, sem_ligacao, sem_odds, R)
     print(texto)
     if not args.sem_telegram and not args.diagnostico:
         enviar_telegram(texto)
