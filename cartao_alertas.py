@@ -439,7 +439,7 @@ def _demo_jogos():
 
 if __name__ == "__main__":
     if "--demo" in sys.argv:
-        png = gerar_paginas(_demo_jogos(), datetime(2026, 12, 20), "Prob. de uma equipa a +2 não ganhar, pelo mercado · filtro 5% ou mais", 0.055,
+        png = gerar_paginas(_demo_jogos(), datetime(2026, 12, 20), "Probabilidade de uma equipa a +2 não ganhar · filtro 5% ou mais", 0.055,
                             com_espn="--espn" in sys.argv)[0]
         open("demo_alertas.png", "wb").write(png)
         print("demo_alertas.png", len(png) // 1024, "KB")

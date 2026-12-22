@@ -812,7 +812,7 @@ def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
         raise ValueError("há jogos sem data; envio em texto")
     _, lim, lim_estrela = metrica_filtro()
     if MODO_FILTRO == "mercado_lider":
-        subtitulo = f"Prob. de uma equipa a +2 não ganhar, pelo mercado · filtro {lim * 100:g}% ou mais".replace(".", ",")
+        subtitulo = f"Probabilidade de uma equipa a +2 não ganhar · filtro {lim * 100:g}% ou mais".replace(".", ",")
     elif MODO_FILTRO == "mercado_2gv":
         subtitulo = f"Probabilidade de 2GV pelo mercado · filtro {lim * 100:g}% ou mais".replace(".", ",")
     else:
