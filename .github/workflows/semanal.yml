@@ -23,7 +23,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Calibração e análise das reapostas
-        run: python analise_semanal.py --telegram --perda 0.075
+        run: python analise_semanal.py --telegram --perda 0.07
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

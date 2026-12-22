@@ -22,7 +22,7 @@ Uso:
   python analise_semanal.py                       # relatório completo no ecrã (vai à ESPN buscar o que falta)
   python analise_semanal.py --sem-espn            # só com o que já está em gv_real.csv
   python analise_semanal.py --telegram            # envia o resumo para o Telegram
-  python analise_semanal.py --perda 0.07          # perda inicial média a usar nas contas (por omissão 7,5%)
+  python analise_semanal.py --perda 0.06          # perda inicial média a usar nas contas (por omissão 7%)
   python analise_semanal.py --estados caminho_ou_url.csv
   python analise_semanal.py --diagnostico         # lista os jogos que não conseguiu ligar à ESPN
 """
@@ -48,7 +48,7 @@ FICH_GV = os.path.join(PASTA, "gv_real.csv")
 FICH_ESTADOS = os.path.join(PASTA, "registo_estados.csv")
 LIM_FILTRO = 0.05           # 'líder não acaba a ganhar' pelo mercado: o mesmo limiar do robô (LIM_MERCADO_LIDER em alertas_futebol.py)
 LIM_ESTRELA = 0.055         # LIM_ESTRELA_LIDER em alertas_futebol.py
-PERDA_INICIAL = 0.075       # perda média ao apostar nos 3 resultados antes do jogo (muda com --perda)
+PERDA_INICIAL = 0.07        # perda média ao apostar nos 3 resultados antes do jogo (muda com --perda)
 ODD_MIN_REAPOSTA = 1.30     # regra pessoal: não reaposta abaixo disto
 ESCALOES = [(0.0, 0.03), (0.03, 0.04), (0.04, 0.05), (0.05, 0.055), (0.055, 1.0)]
 MIN_EVENTOS_DECISAO = 8     # com menos 2GV reais do que isto, o relatório diz sempre "amostra pequena"
