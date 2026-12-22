@@ -598,16 +598,16 @@ def guardar_historico(registos, hoje):
 
 
 def metrica_filtro():
-    """(campo, limiar, limiar da ⭐, rótulo) da probabilidade usada no filtro e mostrada em destaque nos alertas."""
+    """(campo, limiar, limiar da ⭐) da probabilidade usada no filtro e mostrada em destaque nos alertas."""
     if MODO_FILTRO == "mercado_lider":
-        return "p_lider", LIM_MERCADO_LIDER, LIM_ESTRELA_LIDER, "Líder não ganha"
-    return "p2gv", LIM_MERCADO_P2GV, LIM_ESTRELA_P2GV, "2GV"
+        return "p_lider", LIM_MERCADO_LIDER, LIM_ESTRELA_LIDER
+    return "p2gv", LIM_MERCADO_P2GV, LIM_ESTRELA_P2GV
 
 
 def cumpre(r):
     if MODO_FILTRO in ("mercado_lider", "mercado_2gv"):
         mk = r.get("mercado")
-        campo, lim, _, _ = metrica_filtro()
+        campo, lim, _ = metrica_filtro()
         return bool(mk) and mk[campo] >= lim                         # sem odds no ficheiro = não entra
     if MODO_FILTRO == "mercado":
         mk = r.get("mercado")
@@ -786,10 +786,10 @@ def dados_cartao(liga, j, r, d, hoje):
     """Dados de um jogo para o cartão: usa os números do mercado (os do filtro) e, sem odds, os do modelo."""
     mk = r.get("mercado")
     f = mk if mk else r
-    campo, _, lim_estrela, rotulo = metrica_filtro()
+    campo, _, lim_estrela = metrica_filtro()
     return {"liga": nome_liga(liga), "liga_cod": liga, "data": f"{d:%Y-%m-%d}" if d is not None else "",
             "hora": str(j.get("Time", "")), "casa": j.HomeTeam, "fora": j.AwayTeam,
-            "prob": f[campo], "rotulo": rotulo, "btts": f["btts"], "lam_c": f["lam_c"], "lam_f": f["lam_f"],
+            "prob": f[campo], "btts": f["btts"], "lam_c": f["lam_c"], "lam_f": f["lam_f"],
             "estrela": bool(mk and mk[campo] >= lim_estrela), "aviso": bool(r.get("notas")),
             "h2h": h2h_jogos(liga, j.HomeTeam, j.AwayTeam, hoje), "h2h_epocas": H2H_EPOCAS}
 
@@ -810,7 +810,7 @@ def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
     import cartao_alertas
     if outros:
         raise ValueError("há jogos sem data; envio em texto")
-    _, lim, lim_estrela, _ = metrica_filtro()
+    _, lim, lim_estrela = metrica_filtro()
     if MODO_FILTRO == "mercado_lider":
         subtitulo = f"Prob. de uma equipa a +2 não ganhar, pelo mercado · filtro {lim * 100:g}% ou mais".replace(".", ",")
     elif MODO_FILTRO == "mercado_2gv":
@@ -937,7 +937,7 @@ def main():
     def bloco_jogo(liga, j, r, d):
         etiqueta = f"{nome_dia(d, hoje, curto=True)} " if d is not None else ""
         mk0 = r.get("mercado")
-        campo, _, lim_estrela, _ = metrica_filtro()
+        campo, _, lim_estrela = metrica_filtro()
         estrela = "⭐ " if mk0 and mk0[campo] >= lim_estrela else ""
         bloco = (f"\n{estrela}{nome_liga(liga)} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
                  f"BTTS {r['btts']:.1%} (odd {odd(r['btts']):.2f}) | "
