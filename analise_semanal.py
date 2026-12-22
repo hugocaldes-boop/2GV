@@ -11,6 +11,9 @@ PARTE 1 - CALIBRAÇÃO (automática, sem trabalho teu)
     - o lucro esperado por jogo para a tua perda inicial, com intervalo de confiança;
     - o limiar mínimo que compensa com esse k, e quantos jogos faltam para ter certeza.
   NÃO altera o filtro do robô: só te diz o que os dados mostram.
+  Lista também os "2GV que escaparam" (pagavam a dobrar e estavam fora do filtro) e quanto teria custado um limite que os
+  apanhasse. Junta os que registares à mão em gv_escaparam.csv; esses só entram na lista, nunca nas taxas nem nas contas,
+  porque são jogos escolhidos por terem dado 2GV.
 
 PARTE 2 - REAPOSTAS
   2a) taxas reais do campo (ESPN): depois de uma equipa ficar a +2, em quantos jogos chega a +1, ao empate, e
@@ -45,6 +48,7 @@ sys.path.insert(0, PASTA)
 # ============================ CONFIGURAÇÃO ============================
 FICH_HISTORICO = os.path.join(PASTA, "historico_jogos.csv")
 FICH_GV = os.path.join(PASTA, "gv_real.csv")
+FICH_ESCAPARAM = os.path.join(PASTA, "gv_escaparam.csv")   # 2GV registados à mão que não vieram no alerta
 FICH_ESTADOS = os.path.join(PASTA, "registo_estados.csv")
 LIM_FILTRO = 0.05           # 'líder não acaba a ganhar' pelo mercado: o mesmo limiar do robô (LIM_MERCADO_LIDER em alertas_futebol.py)
 LIM_ESTRELA = 0.055         # LIM_ESTRELA_LIDER em alertas_futebol.py
@@ -589,6 +593,48 @@ def relatorio_calibracao(D, pend, L, hoje):
     return res, det
 
 
+def ler_escaparam():
+    cols = ["data_jogo", "liga", "casa", "fora", "resultado", "sequencia"]
+    m = _ler_tabela(FICH_ESCAPARAM) if os.path.exists(FICH_ESCAPARAM) else pd.DataFrame(columns=cols)
+    for c in cols:
+        if c not in m.columns:
+            m[c] = ""
+    return m[(m["casa"].str.strip() != "") & (m["data_jogo"].str.strip() != "")].reset_index(drop=True)
+
+
+def relatorio_escaparam(h, D, manuais, L, max_linhas=10):
+    """2GV que pagavam a dobrar (líder não ganhou) e estavam fora do filtro, e o custo de um limite que os apanhasse."""
+    F = D.dropna(subset=["p2", "y2"])
+    perdidos = F[(F.y2 == 1) & (F.p2 < LIM_FILTRO)]
+    chave = lambda r: (r.data_jogo, r.casa, r.fora)
+    jogos = [(r.data_jogo, r.casa, r.fora, r.resultado, r.p2) for r in perdidos.itertuples()]
+    fechados = {chave(r) for r in F.itertuples()}
+    prob = {chave(r): p_eventos(r.lc, r.lf)[1] for r in h.itertuples() if pd.notna(r.lc) and pd.notna(r.lf)}
+    for r in manuais.itertuples():          # os já fechados no histórico contam pelos dados reais, não pelo registo manual
+        p = prob.get(chave(r), float("nan"))
+        if chave(r) not in fechados and not p >= LIM_FILTRO:
+            jogos.append((r.data_jogo, r.casa, r.fora, r.resultado or "resultado por confirmar", p))
+    if not jogos:
+        return ["🔎 2GV que escaparam: nenhum até agora."]
+    jogos.sort(key=lambda j: j[0], reverse=True)
+    out = [f"🔎 2GV que escaparam ao filtro de {pc(LIM_FILTRO)} (pagavam a dobrar): {len(jogos)}"]
+    for d, c, f, res, p in jogos[:max_linhas]:
+        out.append(f"  {d[8:]}/{d[5:7]} {c}–{f} {res} · " + (f"mercado {pc(p)}" if pd.notna(p) else "sem probabilidade guardada"))
+    if len(jogos) > max_linhas:
+        out.append(f"  … e mais {len(jogos) - max_linhas}")
+    if len(perdidos):
+        out.append(f"Quanto custava apanhá-los ({len(F)} jogos terminados, 100 € por jogo, perda de {pc(L)}, sem reapostas):")
+        limites = [("filtro atual", LIM_FILTRO), ("apanhar o mais próximo", perdidos.p2.max())]
+        if len(perdidos) > 1:
+            limites.append(("apanhar todos", perdidos.p2.min()))
+        for nome, t in limites:
+            t = math.floor(t * 1000 + 1e-9) / 1000          # arredonda para baixo: o limite mostrado apanha mesmo o jogo
+            d = F[F.p2 >= t]
+            k = int(d.y2.sum())
+            out.append(f"  ≥{pc(t)} ({nome}): {len(d)} jogos, {k} a dobrar, {100 * (k * (1 - L) - len(d) * L):+.0f} €")
+    return out
+
+
 # ------------------------------ PARTE 2a: taxas reais do campo ------------------------------
 def _balde(m):
     return "até 45'" if m <= 45 else "46–60'" if m <= 60 else "61–75'" if m <= 75 else "75'+"
@@ -794,6 +840,7 @@ def main():
     D, pend = dataset_calibracao(h, g)
 
     resumo, detalhe = relatorio_calibracao(D, pend, L, hoje)
+    escaparam = relatorio_escaparam(h, D, ler_escaparam(), L)
     campo = relatorio_campo(g)
     origem = a.estados or os.environ.get("REGISTO_ESTADOS_URL") or (FICH_ESTADOS if os.path.exists(FICH_ESTADOS) else None)
     E = ler_estados(origem) if origem else None
@@ -801,7 +848,7 @@ def main():
 
     sem_ligacao = [f"{r.data_jogo} {r.casa}–{r.fora} {r.resultado}: {motivo}" for r, motivo in falhas
                    if a.diagnostico or (r.gc >= 2 and r.gf >= 2)]
-    ecran = resumo + [""] + detalhe + ["", "─" * 60] + campo + ["", "─" * 60] + estados
+    ecran = resumo + [""] + escaparam + [""] + detalhe + ["", "─" * 60] + campo + ["", "─" * 60] + estados
     if diverg:
         ecran += ["", "⚠️ Divergências entre a ESPN e o teu registo:"] + [f"  {x}" for x in diverg]
     if a.diagnostico or sem_ligacao:
@@ -810,7 +857,7 @@ def main():
     if a.telegram:
         from alertas_futebol import enviar_telegram
         extra = (["", "⚠️ Divergências entre a ESPN e o teu registo:"] + diverg) if diverg else []
-        enviar_telegram("\n".join(resumo + [""] + campo + [""] + estados + extra))
+        enviar_telegram("\n".join(resumo + [""] + escaparam + [""] + campo + [""] + estados + extra))
 
 
 if __name__ == "__main__":
