@@ -21,6 +21,11 @@ PARTE 2 - REAPOSTAS
   2b) o teu registo de odds por estado (registo_estados.csv): odds típicas em cada estado e o lucro que cada plano de
       reaposta teria dado com as TUAS odds reais, comparado com o que fizeste.
 
+PARTE 3 - 1GV COM MARCADOR
+  Apostas nos 3 resultados às odds normais e escolhes um marcador por equipa; se ele fizer o PRIMEIRO golo do jogo, a aposta
+  na equipa dele é paga logo. Paga a dobrar quando o marcador escolhido abre o marcador e a equipa dele não ganha.
+  Usa os jogos e as probabilidades de registo_marcador.csv e compara o previsto com o que aconteceu.
+
 Uso:
   python analise_semanal.py                       # relatório completo no ecrã (vai à ESPN buscar o que falta)
   python analise_semanal.py --sem-espn            # só com o que já está em gv_real.csv
@@ -49,6 +54,7 @@ sys.path.insert(0, PASTA)
 FICH_HISTORICO = os.path.join(PASTA, "historico_jogos.csv")
 FICH_GV = os.path.join(PASTA, "gv_real.csv")
 FICH_ESCAPARAM = os.path.join(PASTA, "gv_escaparam.csv")   # 2GV registados à mão que não vieram no alerta
+FICH_MARCADOR = os.path.join(PASTA, "registo_marcador.csv")   # marcadores do 1.º golo (marcador.py)
 FICH_ESTADOS = os.path.join(PASTA, "registo_estados.csv")
 LIM_FILTRO = 0.05           # 'líder não acaba a ganhar' pelo mercado: o mesmo limiar do robô (LIM_MERCADO_LIDER em alertas_futebol.py)
 LIM_ESTRELA = 0.055         # LIM_ESTRELA_LIDER em alertas_futebol.py
@@ -635,6 +641,70 @@ def relatorio_escaparam(h, D, manuais, L, max_linhas=10):
     return out
 
 
+# ------------------------------ PARTE 3: 1GV com marcador ------------------------------
+def p_nao_ganha_se_abrir(lam_eq, lam_adv, nmax=20):
+    """P(a equipa não ganha | foi ela a marcar o primeiro golo), com golos a ritmo constante (Poisson)."""
+    tot = lam_eq + lam_adv
+    if lam_eq <= 0:
+        return float("nan")
+    q, pn, soma, abre = lam_eq / tot, math.exp(-tot), 0.0, 1 - math.exp(-tot)
+    for n in range(1, nmax + 1):
+        pn *= tot / n
+        # 1 golo já marcado + k dos n-1 seguintes; não ganha se 1 + k <= n - (1 + k)
+        soma += pn * sum(math.comb(n - 1, k) * q ** k * (1 - q) ** (n - 1 - k) for k in range(n) if 2 * (1 + k) <= n)
+    return soma / abre
+
+
+def dataset_1gv(h):
+    """Um registo por jogo terminado: P(pagar a dobrar) prevista, se o marcador acertou e se pagou a dobrar."""
+    cols = ["data_jogo", "casa", "fora", "resultado", "p_marc", "p", "acertou", "dobro", "quem"]
+    if not os.path.exists(FICH_MARCADOR):
+        return pd.DataFrame(columns=cols)
+    m = _ler_tabela(FICH_MARCADOR)
+    for c in ("p_primeiro", "lam_equipa", "lam_adversario"):
+        m[c] = pd.to_numeric(m[c], errors="coerce")
+    m = m.dropna(subset=["p_primeiro", "lam_equipa", "lam_adversario"])
+    m = m.sort_values("p_primeiro", ascending=False).drop_duplicates(["data_jogo", "casa", "fora", "equipa"])  # um por equipa
+    golos = {(r.data_jogo, r.casa, r.fora): (r.resultado, r.gc, r.gf) for r in h.itertuples() if pd.notna(r.gc)}
+    linhas = []
+    for k, grp in m.groupby(["data_jogo", "casa", "fora"], sort=True):
+        if k not in golos or not grp.acertou.isin(["S", "N"]).all():
+            continue
+        res, gc, gf = golos[k]
+        p = sum(r.p_primeiro * p_nao_ganha_se_abrir(r.lam_equipa, r.lam_adversario) for r in grp.itertuples())
+        certo = grp[grp.acertou == "S"]
+        dobro = False
+        if len(certo):
+            em_casa = certo.equipa.iloc[0] == k[1]
+            dobro = gc <= gf if em_casa else gf <= gc
+        linhas.append((*k, res, grp.p_primeiro.sum(), p, bool(len(certo)), bool(dobro),
+                       certo.jogador.iloc[0] if len(certo) else ""))
+    return pd.DataFrame(linhas, columns=cols)
+
+
+def relatorio_1gv(M, L):
+    if len(M) == 0:
+        return ["⚽ 1GV com marcador: ainda sem jogos terminados no registo."]
+    n, k, ac = len(M), int(M.dobro.sum()), int(M.acertou.sum())
+    lo, hi = wilson(k, n)
+    out = [f"⚽ 1GV com marcador: {n} jogos terminados",
+           f"  marcador escolhido fez o 1.º golo: {ac} (previsto {nr(M.p_marc.sum(), 1)})",
+           f"  pagavam a dobrar: {k} (previsto {nr(M.p.sum(), 1)}) · real {pc(k / n)} [{pc(lo)}; {pc(hi)}] · previsto {pc(M.p.mean())}",
+           f"  com perda de {pc(L)} precisas de {pc(L / (1 - L))}; perda máxima que compensa pelo previsto: {pc(M.p.mean() / (1 + M.p.mean()))}",
+           f"  resultado a 100 € por jogo: {100 * (k * (1 - L) - n * L):+.0f} € · esperado pelo modelo: {100 * (M.p.sum() * (1 - L) - n * L):+.0f} €"]
+    for r in M[M.dobro].sort_values("data_jogo", ascending=False).head(8).itertuples():
+        out.append(f"  {r.data_jogo[8:]}/{r.data_jogo[5:7]} {r.casa}–{r.fora} {r.resultado} · {r.quem}")
+    if k < 25:
+        out.append(f"  🟡 amostra pequena ({k} casos; só decido com 25+). Não aumentes as apostas por causa disto.")
+    elif lo > L / (1 - L):
+        out.append("  🟢 mesmo o limite de baixo do intervalo compensa com esta perda.")
+    elif hi < L / (1 - L):
+        out.append("  🔴 mesmo o limite de cima do intervalo não compensa com esta perda.")
+    else:
+        out.append("  🟡 indeciso: o intervalo ainda apanha o ponto de equilíbrio.")
+    return out
+
+
 # ------------------------------ PARTE 2a: taxas reais do campo ------------------------------
 def _balde(m):
     return "até 45'" if m <= 45 else "46–60'" if m <= 60 else "61–75'" if m <= 75 else "75'+"
@@ -841,6 +911,7 @@ def main():
 
     resumo, detalhe = relatorio_calibracao(D, pend, L, hoje)
     escaparam = relatorio_escaparam(h, D, ler_escaparam(), L)
+    um_gv = relatorio_1gv(dataset_1gv(h), L)
     campo = relatorio_campo(g)
     origem = a.estados or os.environ.get("REGISTO_ESTADOS_URL") or (FICH_ESTADOS if os.path.exists(FICH_ESTADOS) else None)
     E = ler_estados(origem) if origem else None
@@ -848,7 +919,7 @@ def main():
 
     sem_ligacao = [f"{r.data_jogo} {r.casa}–{r.fora} {r.resultado}: {motivo}" for r, motivo in falhas
                    if a.diagnostico or (r.gc >= 2 and r.gf >= 2)]
-    ecran = resumo + [""] + escaparam + [""] + detalhe + ["", "─" * 60] + campo + ["", "─" * 60] + estados
+    ecran = resumo + [""] + escaparam + [""] + um_gv + [""] + detalhe + ["", "─" * 60] + campo + ["", "─" * 60] + estados
     if diverg:
         ecran += ["", "⚠️ Divergências entre a ESPN e o teu registo:"] + [f"  {x}" for x in diverg]
     if a.diagnostico or sem_ligacao:
@@ -857,7 +928,7 @@ def main():
     if a.telegram:
         from alertas_futebol import enviar_telegram
         extra = (["", "⚠️ Divergências entre a ESPN e o teu registo:"] + diverg) if diverg else []
-        enviar_telegram("\n".join(resumo + [""] + escaparam + [""] + campo + [""] + estados + extra))
+        enviar_telegram("\n".join(resumo + [""] + escaparam + [""] + um_gv + [""] + campo + [""] + estados + extra))
 
 
 if __name__ == "__main__":
