@@ -426,15 +426,6 @@ def main():
     ap.add_argument("--sem-telegram", action="store_true")
     ap.add_argument("--diagnostico", action="store_true")
     args = ap.parse_args()
-    if args.diagnostico:      # TEMP
-        js = get_json(f"{ESPN.format(liga='ksa.1')}/teams?limit=50") or {}
-        for t in js["sports"][0]["leagues"][0]["teams"]:
-            t = t["team"]
-            if any(x in t["displayName"].lower() for x in ("ahli", "nassr")):
-                print("TEMP", t["id"], t["displayName"])
-                for q in quotas(plantel("ksa.1", t["id"]))[:4]:
-                    print("TEMP", q["id"], q["nome"], round(q["quota"], 3), q["golos"], q["remates_baliza"], q["golos_equipa"], q["jogos"], q["jogos_equipa"], q["lesao"])
-        return
     hoje = pd.Timestamp(datetime.now(timezone.utc).date())
     R = preencher_resultados(ler_registo(), hoje)
     C, sem_ligacao, sem_odds = analisar_dia(hoje, diagnostico=args.diagnostico)
