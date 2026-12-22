@@ -335,8 +335,9 @@ def primeiro_marcador(ev):
 def preencher_resultados(R, hoje):
     pend = R[(R.primeiro_marcador == "") & (pd.to_datetime(R.data_jogo) < hoje)]
     cache = {}
+    from marcadores_hoje import LIGAS       # as ligas dos jogos que o onzes_1gv.py pode acrescentar ao registo
     for i, r in pend.iterrows():
-        liga_espn = (LIGAS_MARCADOR.get(r.liga) or TACAS.get(r.liga) or (None,))[0]
+        liga_espn = (LIGAS.get(r.liga) or TACAS.get(r.liga) or (None,))[0]
         if not liga_espn:
             continue
         d = pd.Timestamp(r.data_jogo)
