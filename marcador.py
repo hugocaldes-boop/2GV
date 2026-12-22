@@ -42,8 +42,7 @@ LIGAS_MARCADOR = {   # código football-data.co.uk -> (código ESPN, nome)
 }
 # Taças que não estão no fixtures.csv: código -> (competição na ESPN, campeonato de onde vêm os números dos jogadores, nome).
 # Só entram os jogos indicados em jogos_1gv.csv com este código e com as odds 1X2.
-TACAS = {"ITSC": ("ita.super_cup", "ita.1", "Supertaça de Itália"),
-         "SASC": ("ksa.super_cup", "ksa.1", "Supertaça da Arábia Saudita")}
+TACAS = {"ITSC": ("ita.super_cup", "ita.1", "Supertaça de Itália")}
 DIAS_A_FRENTE = 1          # 0 = só hoje; 1 = hoje e amanhã
 PESO_GOLOS = 0.5           # quota do jogador: 50% golos + 50% remates à baliza
 MIN_QUOTA = 0.40           # só jogadores com pelo menos 40% dos golos/remates da equipa
@@ -264,10 +263,6 @@ def analisar_dia(hoje, diagnostico=False):
         if diagnostico:
             print(f"{j.Div:4} {j.HomeTeam:>18} vs {j.AwayTeam:<18} -> "
                   + (f"{ev['casa']} vs {ev['fora']} (ESPN {ev['id']})" if ev else "SEM LIGAÇÃO"))
-        if diagnostico and ev is None and j.Div in TACAS:      # TEMP
-            for sl in ("all", "ksa.supercup", "ksa.super.cup", "ksa.1", "ksa.kings.cup"):
-                js = get_json(f"{ESPN.format(liga=sl)}/scoreboard?dates={j.Date:%Y%m%d}&limit=500") or {}
-                print("TEMP", sl, len(js.get("events", [])), [(e.get("id"), e.get("name"), e.get("uid"), e.get("season"), [l.get("href") for l in e.get("links", [])][:1]) for e in js.get("events", []) if "nassr" in str(e.get("name")).lower()])
         if ev is None:
             sem_ligacao.append(f"{j.HomeTeam} vs {j.AwayTeam}")
             continue
@@ -431,6 +426,15 @@ def main():
     ap.add_argument("--sem-telegram", action="store_true")
     ap.add_argument("--diagnostico", action="store_true")
     args = ap.parse_args()
+    if args.diagnostico:      # TEMP
+        js = get_json(f"{ESPN.format(liga='ksa.1')}/teams?limit=50") or {}
+        for t in js["sports"][0]["leagues"][0]["teams"]:
+            t = t["team"]
+            if any(x in t["displayName"].lower() for x in ("ahli", "nassr")):
+                print("TEMP", t["id"], t["displayName"])
+                for q in quotas(plantel("ksa.1", t["id"]))[:4]:
+                    print("TEMP", q["id"], q["nome"], round(q["quota"], 3), q["golos"], q["remates_baliza"], q["golos_equipa"], q["jogos"], q["jogos_equipa"], q["lesao"])
+        return
     hoje = pd.Timestamp(datetime.now(timezone.utc).date())
     R = preencher_resultados(ler_registo(), hoje)
     C, sem_ligacao, sem_odds = analisar_dia(hoje, diagnostico=args.diagnostico)
