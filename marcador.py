@@ -40,6 +40,9 @@ LIGAS_MARCADOR = {   # código football-data.co.uk -> (código ESPN, nome)
     "I1": ("ita.1", "Serie A"), "F1": ("fra.1", "Ligue 1"), "P1": ("por.1", "Liga Portugal"),
     "N1": ("ned.1", "Eredivisie"),
 }
+# Taças que não estão no fixtures.csv: código -> (competição na ESPN, campeonato de onde vêm os números dos jogadores, nome).
+# Só entram os jogos indicados em jogos_1gv.csv com este código e com as odds 1X2.
+TACAS = {"ITSC": ("ita.super_cup", "ita.1", "Supertaça de Itália")}
 DIAS_A_FRENTE = 1          # 0 = só hoje; 1 = hoje e amanhã
 PESO_GOLOS = 0.5           # quota do jogador: 50% golos + 50% remates à baliza
 MIN_QUOTA = 0.40           # só jogadores com pelo menos 40% dos golos/remates da equipa
@@ -56,6 +59,7 @@ MARGEM_VALOR = 1.10        # odd mínima para apostar = odd justa x 1,10 (10% de
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/{liga}"
 PASTA = os.path.dirname(os.path.abspath(__file__))
 FICHEIRO_REGISTO = os.path.join(PASTA, "registo_marcador.csv")
+FICHEIRO_1GV = os.path.join(PASTA, "jogos_1gv.csv")
 COLUNAS_REGISTO = ["data_jogo", "hora", "liga", "casa", "fora", "evento_espn", "jogador", "id_jogador", "equipa",
                    "quota", "golos_jogador", "remates_baliza_jogador", "lam_equipa", "lam_adversario",
                    "p_primeiro", "odd_justa", "odd_minima", "odd_casa", "primeiro_marcador", "acertou", "registado_em",
@@ -219,6 +223,23 @@ def prob_primeiro(lam_eq, lam_adv, quota):
     return (1 - exp(-total)) * (lam_eq / total) * quota
 
 
+def jogos_tacas(hoje, ate):
+    """Jogos de taça indicados em jogos_1gv.csv, com os golos esperados tirados das odds 1X2 escritas no ficheiro."""
+    if not os.path.exists(FICHEIRO_1GV):
+        return []
+    from marcadores_hoje import lambdas_odds       # aqui dentro: marcadores_hoje importa este módulo
+    d = pd.read_csv(FICHEIRO_1GV, dtype=str).fillna("")
+    out = []
+    for r in d.itertuples():
+        data = pd.to_datetime(r.data_jogo, errors="coerce")
+        if r.liga not in TACAS or pd.isna(data) or not hoje <= data <= ate:
+            continue
+        odds = [pd.to_numeric(x.replace(",", "."), errors="coerce") for x in (r.odd_1, r.odd_x, r.odd_2)]
+        lam = lambdas_odds(*odds) if all(o > 1 for o in odds) else None
+        out.append(pd.Series({"Div": r.liga, "Date": data, "Time": r.hora, "HomeTeam": r.casa, "AwayTeam": r.fora, "lam": lam}))
+    return out
+
+
 def analisar_dia(hoje, diagnostico=False):
     ligas = LIGAS_MARCADOR
     fx = ler_csv(URL_FIXTURES)
@@ -229,8 +250,12 @@ def analisar_dia(hoje, diagnostico=False):
     fx = fx[fx.Div.isin(ligas) & (fx.Date >= hoje) & (fx.Date <= ate)]
     candidatos, sem_ligacao, sem_odds = [], [], []
     eventos_cache = {}
-    for _, j in fx.iterrows():
-        liga_espn, nome_liga = ligas[j.Div]
+    for j in [j for _, j in fx.iterrows()] + jogos_tacas(hoje, ate):
+        if j.Div in TACAS:
+            liga_espn, liga_plantel, nome_liga = TACAS[j.Div]
+        else:
+            liga_espn, nome_liga = ligas[j.Div]
+            liga_plantel = liga_espn
         chave = (liga_espn, j.Date)
         if chave not in eventos_cache:            # ESPN agrupa por dia nos EUA: junta o dia e o seguinte
             eventos_cache[chave] = jogos_espn(liga_espn, j.Date) + jogos_espn(liga_espn, j.Date + pd.Timedelta(days=1))
@@ -241,14 +266,14 @@ def analisar_dia(hoje, diagnostico=False):
         if ev is None:
             sem_ligacao.append(f"{j.HomeTeam} vs {j.AwayTeam}")
             continue
-        lm = lambdas_mercado(j)
+        lm = j.lam if j.Div in TACAS else lambdas_mercado(j)
         if lm is None:
             sem_odds.append(f"{j.HomeTeam} vs {j.AwayTeam}")
             continue
         for lado, eq_id, eq_nome, lam_eq, lam_adv in (("casa", ev["casa_id"], j.HomeTeam, lm[0], lm[1]),
                                                        ("fora", ev["fora_id"], j.AwayTeam, lm[1], lm[0])):
             melhor = None
-            for p in quotas(plantel(liga_espn, eq_id)):
+            for p in quotas(plantel(liga_plantel, eq_id)):
                 prob = prob_primeiro(lam_eq, lam_adv, p["quota"])
                 if diagnostico and p["quota"] >= MIN_QUOTA:
                     print(f"      {eq_nome}: {p['nome']} quota {p['quota']:.0%} | P {prob:.1%} | {p['lesao']}")
@@ -311,7 +336,7 @@ def preencher_resultados(R, hoje):
     pend = R[(R.primeiro_marcador == "") & (pd.to_datetime(R.data_jogo) < hoje)]
     cache = {}
     for i, r in pend.iterrows():
-        liga_espn = LIGAS_MARCADOR.get(r.liga, (None,))[0]
+        liga_espn = (LIGAS_MARCADOR.get(r.liga) or TACAS.get(r.liga) or (None,))[0]
         if not liga_espn:
             continue
         d = pd.Timestamp(r.data_jogo)

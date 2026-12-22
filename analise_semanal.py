@@ -25,8 +25,9 @@ PARTE 3 - 1GV COM MARCADOR
   Apostas nos 3 resultados às odds normais e escolhes um marcador por equipa; se ele fizer o PRIMEIRO golo do jogo, a aposta
   na equipa dele é paga logo. Paga a dobrar quando o marcador escolhido abre o marcador e a equipa dele não ganha.
   Usa as probabilidades de registo_marcador.csv e compara o previsto com o que aconteceu.
-  Só contam os jogos de jogos_1gv.csv (data_jogo,casa,fora,perda_pct), porque a casa não tem 1GV em todos. perda_pct é a perda
-  inicial desse jogo em % (ex.: 7.4); vazia = usa a de --perda.
+  Só contam os jogos de jogos_1gv.csv, porque a casa não tem 1GV em todos. A perda inicial de cada jogo é calculada com
+  odd_1, odd_x e odd_2; sem odds usa perda_pct (em %, ex.: 7.4) e, sem nada, a de --perda. "resultado" (aos 90 minutos) só é
+  preciso nas taças, que não estão no historico_jogos.csv.
 
 Uso:
   python analise_semanal.py                       # relatório completo no ecrã (vai à ESPN buscar o que falta)
@@ -669,6 +670,10 @@ def dataset_1gv(h):
     m = m.dropna(subset=["p_primeiro", "lam_equipa", "lam_adversario"])
     m = m.sort_values("p_primeiro", ascending=False).drop_duplicates(["data_jogo", "casa", "fora", "equipa"])  # um por equipa
     golos = {(r.data_jogo, r.casa, r.fora): (r.resultado, r.gc, r.gf) for r in h.itertuples() if pd.notna(r.gc)}
+    for r in ler_jogos_1gv().itertuples():
+        x = re.match(r"^(\d+)\s*-\s*(\d+)$", r.resultado)
+        if x:
+            golos.setdefault((r.data_jogo, r.casa, r.fora), (r.resultado, int(x.group(1)), int(x.group(2))))
     linhas = []
     for k, grp in m.groupby(["data_jogo", "casa", "fora"], sort=True):
         if k not in golos or not grp.acertou.isin(["S", "N"]).all():
@@ -686,15 +691,16 @@ def dataset_1gv(h):
 
 
 def ler_jogos_1gv():
-    cols = ["data_jogo", "casa", "fora", "perda_pct"]
+    cols = ["data_jogo", "casa", "fora", "odd_1", "odd_x", "odd_2", "perda_pct", "resultado"]
     d = _ler_tabela(FICH_1GV) if os.path.exists(FICH_1GV) else pd.DataFrame(columns=cols)
     for c in cols:
         if c not in d.columns:
             d[c] = ""
         d[c] = d[c].fillna("").astype(str).str.strip()
     d = d[(d.casa != "") & (d.data_jogo != "")].drop_duplicates(["data_jogo", "casa", "fora"], keep="last")
-    d["perda"] = d.perda_pct.map(_num).abs() / 100
-    return d.reset_index(drop=True)
+    inv = sum(1 / d[c].map(_num) for c in ("odd_1", "odd_x", "odd_2"))
+    d["perda"] = (1 - 1 / inv).fillna(d.perda_pct.map(_num).abs() / 100)
+    return d[cols + ["perda"]].reset_index(drop=True)
 
 
 def relatorio_1gv(M, disp, L, hoje):
@@ -702,7 +708,7 @@ def relatorio_1gv(M, disp, L, hoje):
     if len(disp) == 0:
         return ["⚽ 1GV com marcador: ainda não há jogos indicados em jogos_1gv.csv."]
     chave = ["data_jogo", "casa", "fora"]
-    T = disp.merge(M, on=chave, how="left")
+    T = disp[chave + ["perda"]].merge(M, on=chave, how="left")
     faltam = T[T.p.isna() & (T.data_jogo < f"{hoje:%Y-%m-%d}")]
     M = T[T.p.notna()].copy()
     aviso = [f"  ⚠️ sem dados para {len(faltam)} jogo(s) já passado(s) (nome diferente, liga não seguida ou resultado por chegar): "
