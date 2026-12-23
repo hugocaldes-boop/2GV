@@ -28,20 +28,7 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
       - name: Esperar pelos onzes e avisar
-        run: |
-          cat > /tmp/t.py <<'X'
-          import sys;sys.path.insert(0,".")
-          import onzes_1gv as o,marcador as mk
-          from datetime import datetime
-          R=mk.ler_registo()
-          [r]=[r for r,_ in o.jogos_de_hoje(datetime(2026,12,23)) if r.casa=="Al-Ahli"]
-          a=o.previsto(r,R[(R.data_jogo==r.data_jogo)&(R.casa==r.casa)],"")
-          a["aviso"]=None
-          png=o.imagem(r,a);assert png
-          o.enviar_foto(png,f"⚽ {r.casa} vs {r.fora} · {r.hora}\n"+" / ".join(e["titulares"][0]["nome"] for e in a["equipas"])+"\n"+o.veredito(o.contas(r,a)))
-          print("ENVIADA",len(png))
-          X
-          python /tmp/t.py
+        run: python -u onzes_1gv.py --git
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
