@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Alerta de 1GV com os onzes oficiais: quando sai o onze de um jogo de jogos_1gv.csv, envia para o Telegram o marcador a
-escolher em cada equipa (só titulares), a probabilidade de pagar a dobrar e se a perda inicial compensa.
+Alerta de 1GV com os onzes oficiais: quando sai o onze de um jogo de jogos_1gv.csv, envia para o Telegram uma imagem
+(cartao_1gv.py; se falhar, texto) com o marcador a escolher em cada equipa (só titulares), a probabilidade de pagar a dobrar e se a perda inicial compensa.
 
 O GitHub atrasa as tarefas agendadas (na prática correm de 35 em 35 a 70 em 70 minutos). Por isso, cada execução que encontre
 um jogo a começar nos próximos JANELA_MIN minutos fica à espera e vê de INTERVALO_S em INTERVALO_S segundos se o onze já saiu.
@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 import marcador as mk
-from alertas_futebol import enviar_telegram
+from alertas_futebol import enviar_foto, enviar_telegram
 from analise_semanal import ev_jogo, ler_jogos_1gv, p_nao_ganha_se_abrir, pc
 from marcadores_hoje import LIGAS, lambdas_odds, onze
 
@@ -99,36 +99,72 @@ def analisar(r, reg):
         equipas.append({"nome": nome, "le": le, "la": la, "titulares": titulares[:2],
                         "nao_titular": [f"{x.jogador} ({'no banco' if str(x.id_jogador) in xi[eq_id] else 'fora da convocatória'})"
                                         for x in fora]})
-    return {"evento": ev["id"], "equipas": equipas, "lam": lam}
+    return {"evento": ev["id"], "comp": comp, "ids": ids, "equipas": equipas, "lam": lam}
 
 
-def veredito(p, L):
-    if pd.isna(L):
+def contas(r, a):
+    """P(pagar a dobrar), perda, perda máxima, lucro esperado por 100 € e veredito ("sim", "quase", "nao" ou "" se faltar algo)."""
+    L = None if pd.isna(r.perda) else float(r.perda)
+    c = {"p": None, "perda": L, "maximo": None, "ev": None, "veredito": ""}
+    if a["lam"] is None or not all(e["titulares"] for e in a["equipas"]):
+        return c
+    p = sum(e["titulares"][0]["prob"] * p_nao_ganha_se_abrir(e["le"], e["la"]) for e in a["equipas"])
+    c.update(p=p, maximo=p / (1 + p))
+    if L is not None:
+        ev = 100 * ev_jogo(p, L)
+        c.update(ev=ev, veredito="sim" if ev >= 1 else "quase" if ev > 0 else "nao")
+    return c
+
+
+def veredito(c):
+    if c["p"] is None:
+        return "Não consigo calcular se compensa."
+    if c["ev"] is None:
         return "Sem odds na lista: não consigo calcular a perda."
-    maximo = p / (1 + p)
-    ev = 100 * ev_jogo(p, L)
-    sinal = "✅ Compensa" if ev >= 1 else ("🟡 Margem quase nula" if ev > 0 else "❌ Não compensa")
+    p, L, maximo, ev = c["p"], c["perda"], c["maximo"], c["ev"]
+    sinal = {"sim": "✅ Compensa", "quase": "🟡 Margem quase nula", "nao": "❌ Não compensa"}[c["veredito"]]
     return (f"Paga a dobrar: {pc(p)} · perda {pc(L)} (máximo {pc(maximo)})\n{sinal}: {ev:+.2f} € por 100 €").replace(".", ",")
 
 
 def mensagem(r, a):
     t = [f"📋 1GV · onze oficial — {competicao(r.liga)[2]}", f"{r.casa} vs {r.fora} · {r.hora}"]
-    total, completo = 0.0, a["lam"] is not None
     for e in a["equipas"]:
         t.append(f"\n{e['nome']}")
         if e["nao_titular"]:
             t.append(f"❌ Não é titular: {', '.join(e['nao_titular'])}")
         if not e["titulares"]:
             t.append("Sem dados suficientes dos titulares.")
-            completo = False
             continue
         for i, p in enumerate(e["titulares"]):
             t.append(f"{'⚽' if i == 0 else '   alternativa:'} {p['nome']}" + (f" — 1.º golo {pc(p['prob'])}" if p["prob"] else ""))
-        if a["lam"]:
-            total += e["titulares"][0]["prob"] * p_nao_ganha_se_abrir(e["le"], e["la"])
-    t.append("\n" + (veredito(total, r.perda) if completo else "Não consigo calcular se compensa."))
+    t.append("\n" + veredito(contas(r, a)))
     t.append("Confirma as odds e quem marca os penáltis antes de apostar.")
     return "\n".join(t)
+
+
+def imagem(r, a):
+    """PNG do cartão, ou None se não der para o gerar (nesse caso envia-se o texto)."""
+    try:
+        import cartao_1gv
+        j = {"dia": datetime.strptime(r.data_jogo, "%Y-%m-%d"), "hora": r.hora, "liga": competicao(r.liga)[2],
+             "equipas": a["equipas"], **contas(r, a)}
+        cartao_1gv.juntar_emblemas(j, a["comp"], a["ids"])
+        return cartao_1gv.gerar(j)
+    except Exception as ex:
+        print(f"AVISO: não consegui gerar a imagem ({type(ex).__name__}: {ex}); envio em texto.")
+        return None
+
+
+def enviar(r, a, texto):
+    png = imagem(r, a) if a else None
+    if png:
+        nomes = " / ".join(e["titulares"][0]["nome"] if e["titulares"] else "sem dados" for e in a["equipas"])
+        try:
+            enviar_foto(png, f"⚽ {r.casa} vs {r.fora} · {r.hora}\n{nomes}\n{veredito(contas(r, a))}")
+            return
+        except Exception as ex:
+            print(f"AVISO: o Telegram não aceitou a imagem ({type(ex).__name__}); envio em texto.")
+    enviar_telegram(texto)
 
 
 def mensagem_sem_onze(r, reg, motivo):
@@ -204,8 +240,13 @@ def passagem(a, feitos):
         print(texto + "\n")
         feitos.add(k)
         if a.sem_telegram:
+            png = imagem(r, res) if res else None
+            if png:
+                nome = f"onze_{r.casa}_{r.fora}.png".replace(" ", "_")
+                open(nome, "wb").write(png)
+                print(f"Imagem guardada: {nome}\n")
             continue
-        enviar_telegram(texto)
+        enviar(r, res, texto)
         if res:
             atualizar_registo(r, res)
         novo = pd.DataFrame([[*k, f"{agora:%Y-%m-%d %H:%M}", tipo]], columns=CHAVE + ["enviado_em", "tipo"])

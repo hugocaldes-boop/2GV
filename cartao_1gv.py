@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""
+Cartão de 1GV em imagem (PNG) para o Telegram: um jogo por imagem, já com os onzes oficiais. Usa o estilo, as fontes e o
+Chrome do cartao_alertas.py. O onzes_1gv.py prepara os dados e chama gerar().
+
+Teste sem Telegram:  python cartao_1gv.py --demo     (gera demo_1gv.png)
+"""
+import html
+import sys
+from datetime import datetime
+
+import cartao_alertas as base
+from cartao_alertas import nr, pc
+
+CORES = {"sim": "#d7ff2e", "quase": "#ffb020", "nao": "#ff5470", "": "#9db4c8"}
+TEXTOS = {"sim": "COMPENSA", "quase": "MARGEM QUASE NULA", "nao": "NÃO COMPENSA", "": "SEM CÁLCULO"}
+
+CSS = """
+.jogo{margin-top:26px;border-radius:16px;border:1px solid rgba(34,229,255,.30);padding:24px 30px;display:flex;align-items:center;
+  justify-content:space-between;background:linear-gradient(180deg,rgba(17,36,55,.88),rgba(9,21,34,.9))}
+.lado{display:flex;align-items:center;gap:20px;width:42%;min-width:0}
+.lado.dir{flex-direction:row-reverse;text-align:right}
+.lado .esc{width:92px;height:92px}.lado .esc.fb{font-size:24px}
+.lado .t{font-weight:700;font-size:38px;line-height:1.02;min-width:0;overflow-wrap:anywhere}
+.lado .t.pq{font-size:31px}
+.meio{text-align:center;flex:none}
+.meio .h{font-family:'Orbitron';font-weight:700;font-size:34px;color:#22e5ff;text-shadow:0 0 12px rgba(34,229,255,.6)}
+.meio .v{font-weight:600;font-size:19px;color:#6f879b}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.esq{border-radius:14px;border:1px solid rgba(34,229,255,.30);padding:20px 24px 22px;min-width:0;
+  background:linear-gradient(180deg,rgba(17,36,55,.88),rgba(9,21,34,.9))}
+.et{font-weight:700;font-size:14px;letter-spacing:.16em;color:#8aa0b4;text-transform:uppercase}
+.nome{font-weight:700;font-size:37px;line-height:1.05;margin-top:6px;overflow-wrap:anywhere}
+.pr{display:flex;align-items:baseline;gap:12px;margin-top:10px}
+.pr b{font-family:'Orbitron';font-weight:700;font-size:44px;line-height:1;color:#22e5ff;text-shadow:0 0 12px rgba(34,229,255,.6)}
+.pr span{font-weight:600;font-size:18px;color:#9db4c8}
+.esq .bar{width:100%;height:6px;margin-top:12px}
+.alt{display:flex;justify-content:space-between;gap:12px;margin-top:16px;padding-top:13px;border-top:1px solid rgba(255,255,255,.09);
+  font-size:21px;font-weight:600;color:#e8f1f8}
+.alt small{display:block;font-weight:700;font-size:12.5px;letter-spacing:.16em;color:#8aa0b4;text-transform:uppercase}
+.alt b{color:#22e5ff;align-self:flex-end}
+.fora{margin-top:13px;font-size:18px;font-weight:600;color:#ff8fa2}
+.ver{margin-top:16px;border-radius:14px;border:1px solid var(--c);padding:20px 26px;display:flex;align-items:center;gap:26px;
+  background:rgba(9,21,34,.9);box-shadow:inset 0 0 26px rgba(34,229,255,.04)}
+.ver .r{font-family:'Orbitron';font-weight:900;font-size:27px;line-height:1.15;color:var(--c);width:265px;flex:none}
+.ver .n{flex:1;white-space:nowrap}
+.ver .n small{display:block;font-weight:700;font-size:13px;letter-spacing:.12em;color:#8aa0b4;text-transform:uppercase}
+.ver .n b{display:block;font-weight:700;font-size:32px;line-height:1.1;margin-top:3px}
+.ver .n b.c{color:var(--c)}
+"""
+
+
+def _equipa(e):
+    fora = f'<div class="fora">Não é titular: {html.escape(", ".join(e["nao_titular"]))}</div>' if e["nao_titular"] else ""
+    if not e["titulares"]:
+        return (f'<div class="esq"><div class="et">{html.escape(e["nome"])}</div><div class="nome">Sem dados</div>'
+                f'<div class="alt">Não há números suficientes dos titulares.</div>{fora}</div>')
+    p = e["titulares"][0]
+    prob = lambda x: pc(x["prob"]) if x["prob"] else "—"
+    barra = max(4, min(100, 100 * (p["prob"] or 0) / 0.30))
+    alt = ""
+    if len(e["titulares"]) > 1:
+        a = e["titulares"][1]
+        alt = f'<div class="alt"><div><small>Alternativa</small>{html.escape(a["nome"])}</div><b>{prob(a)}</b></div>'
+    return (f'<div class="esq"><div class="et">Marcador · {html.escape(e["nome"])}</div><div class="nome">{html.escape(p["nome"])}</div>'
+            f'<div class="pr"><b>{prob(p)}</b><span>de fazer o 1.º golo do jogo</span></div>'
+            f'<div class="bar"><i style="width:{barra:.0f}%"></i></div>{alt}{fora}</div>')
+
+
+def _lado(j, k, nome):
+    cls = "lado dir" if k == "f" else "lado"
+    return f'<div class="{cls}">{base._emblema(j, k, nome)}<div class="t{" pq" if len(nome) > 13 else ""}">{html.escape(nome)}</div></div>'
+
+
+def pagina_html(j):
+    ce, fe = j["equipas"]
+    v = j["veredito"]
+    num = lambda rot, val, c="": f'<div class="n"><small>{rot}</small><b class="{c}">{val}</b></div>'
+    ev = "—" if j["ev"] is None else (("+" if j["ev"] >= 0 else "−") + nr(abs(j["ev"])) + " €")
+    perc = lambda x: "—" if x is None else pc(x)
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{base._css()}{CSS}</style></head>
+<body><div class="topo"></div><div class="wrap">
+<div class="cab"><div><div class="dia">{html.escape(base.dia_texto(j["dia"]))}</div><h1>ALERTA 1GV</h1>
+<div class="sub">{html.escape(j["liga"])} · marcadores titulares</div></div>
+<div class="badge"><span style="color:#d7ff2e">ONZE OFICIAL</span></div></div>
+<div class="jogo">{_lado(j, "c", ce["nome"])}<div class="meio"><div class="h">{html.escape(j["hora"])}</div><div class="v">vs</div></div>
+{_lado(j, "f", fe["nome"])}</div>
+<div class="duas">{_equipa(ce)}{_equipa(fe)}</div>
+<div class="ver" style="--c:{CORES[v]}"><div class="r">{TEXTOS[v]}</div>{num("Paga a dobrar", perc(j["p"]))}{num("Perda", perc(j["perda"]))}
+{num("Perda máxima", perc(j["maximo"]))}{num("Por 100 €", ev, "c")}</div>
+<div class="rodape"><div>Paga a dobrar = o marcador faz o 1.º golo e a equipa dele não ganha · confirma as odds antes de apostar</div>
+<b>+18 · Aposta com responsabilidade</b></div></div>
+<script>window.addEventListener('load',function(){{document.documentElement.setAttribute('data-h',Math.ceil(document.body.getBoundingClientRect().height));}});</script>
+</body></html>"""
+
+
+def juntar_emblemas(j, comp, ids):
+    """Emblemas da ESPN pelo id das equipas. Sem ESPN, ficam os círculos com a sigla."""
+    try:
+        eq = {str(e["id"]): e for e in base._equipas_espn(comp, f"{j['dia']:%Y-%m-%d}")}
+        for k, i in zip("cf", ids):
+            if str(i) in eq:
+                j[f"logo_{k}"], j[f"abr_{k}"] = base._logo_data_uri(eq[str(i)]["logo"]), eq[str(i)]["abr"]
+    except Exception as ex:
+        print(f"AVISO: sem emblemas ({type(ex).__name__}: {ex})")
+
+
+def gerar(j):
+    return base.html_para_png(pagina_html(j))
+
+
+if __name__ == "__main__":
+    if "--demo" not in sys.argv:
+        raise SystemExit(__doc__)
+    t = lambda n, p: {"nome": n, "prob": p}
+    demo = {"dia": datetime(2026, 12, 26), "hora": "17:30", "liga": "Premier League", "p": .105, "perda": .0736, "maximo": .095, "ev": 2.36,
+            "veredito": "sim", "equipas": [
+                {"nome": "Nott'm Forest", "titulares": [t("Igor Jesus", .141), t("Morgan Gibbs-White", .095)],
+                 "nao_titular": ["Chris Wood (fora da convocatória)"]},
+                {"nome": "Liverpool", "titulares": [t("Alexander Isak", .213), t("Dominik Szoboszlai", .118)], "nao_titular": []}]}
+    open("demo_1gv.png", "wb").write(gerar(demo))
+    print("demo_1gv.png")
