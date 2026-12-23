@@ -3,7 +3,7 @@
 Alerta de 1GV com os onzes oficiais: quando sai o onze de um jogo de jogos_1gv.csv, envia para o Telegram uma imagem
 (cartao_1gv.py; se falhar, texto) com o marcador a escolher em cada equipa (só titulares), a probabilidade de pagar a dobrar e se a perda inicial compensa.
 
-O GitHub atrasa as tarefas agendadas (na prática correm de 35 em 35 a 70 em 70 minutos). Por isso, cada execução que encontre
+O GitHub atrasa as tarefas agendadas (costumam correr de hora a hora, mas chegam a falhar várias horas). Por isso, cada execução que encontre
 um jogo a começar nos próximos JANELA_MIN minutos fica à espera e vê de INTERVALO_S em INTERVALO_S segundos se o onze já saiu.
 
 Se o marcador registado de manhã não for titular, é trocado no registo_marcador.csv pelo melhor titular (sempre antes do jogo).
@@ -29,7 +29,8 @@ from analise_semanal import ev_jogo, ler_jogos_1gv, p_nao_ganha_se_abrir, pc
 from marcadores_hoje import LIGAS, lambdas_odds, onze
 
 FUSO = ZoneInfo("Europe/Lisbon")
-JANELA_MIN = 150          # começa a vigiar o jogo a esta distância do início (o onze sai ~60-75 min antes)
+JANELA_MIN = 300          # a esta distância do início, a execução já fica à espera do jogo
+VIGIAR_MIN = 150          # e a partir daqui procura o onze na ESPN (sai ~60-75 min antes)
 INTERVALO_S = 90
 AVISO_SEM_ONZE_MIN = 15   # sem onze a esta distância do início, avisa que tens de confirmar à mão
 AVISO_NAO_SEGUIDO_MIN = 60    # jogos de competições que a ESPN não tem: lembra os marcadores registados
@@ -221,6 +222,9 @@ def passagem(a, feitos):
     for r, inicio in jogos_de_hoje(agora):
         k, faltam = (r.data_jogo, r.casa, r.fora), (inicio - agora).total_seconds() / 60
         if not a.todos and (k in feitos or not 0 < faltam <= JANELA_MIN):
+            continue
+        if not a.todos and faltam > VIGIAR_MIN:
+            espera += 1
             continue
         R = mk.ler_registo()
         reg = R[(R.data_jogo == r.data_jogo) & (R.casa == r.casa) & (R.fora == r.fora)]
