@@ -35,6 +35,7 @@ INTERVALO_S = 90
 AVISO_SEM_ONZE_MIN = 15   # sem onze a esta distância do início, avisa que tens de confirmar à mão
 AVISO_NAO_SEGUIDO_MIN = 60    # jogos de competições que a ESPN não tem: lembra os marcadores registados
 FICHEIRO_ENVIADOS = os.path.join(mk.PASTA, "onzes_enviados.csv")
+NOMES_EXTRA = {"SASC": "Supertaça da Arábia Saudita"}      # competições da lista que a ESPN não tem
 CHAVE = ["data_jogo", "casa", "fora"]
 
 
@@ -143,13 +144,26 @@ def mensagem(r, a):
     return "\n".join(t)
 
 
+def previsto(r, reg, motivo):
+    """Os mesmos dados que analisar(), mas com os marcadores registados, para quando não há onze oficial."""
+    lam = golos_esperados(r, reg)
+    le, lf = lam or (None, None)
+    equipas = []
+    for nome, x, y in ((r.casa, le, lf), (r.fora, lf, le)):
+        m = [{"nome": z.jogador, "prob": float(z.p_primeiro)} for z in reg[reg.equipa == nome].itertuples()]
+        equipas.append({"nome": nome, "le": x, "la": y, "titulares": m[:1], "nao_titular": []})
+    comp = competicao(r.liga)
+    return {"lam": lam, "equipas": equipas, "comp": comp and comp[0], "ids": None, "aviso": f"{motivo} Confirma o onze à mão antes de apostar."}
+
+
 def imagem(r, a):
     """PNG do cartão, ou None se não der para o gerar (nesse caso envia-se o texto)."""
     try:
         import cartao_1gv
-        j = {"dia": datetime.strptime(r.data_jogo, "%Y-%m-%d"), "hora": r.hora, "liga": competicao(r.liga)[2],
-             "equipas": a["equipas"], **contas(r, a)}
-        cartao_1gv.juntar_emblemas(j, a["comp"], a["ids"])
+        j = {"dia": datetime.strptime(r.data_jogo, "%Y-%m-%d"), "hora": r.hora, "liga": (competicao(r.liga) or ("", "", NOMES_EXTRA.get(r.liga, r.liga)))[2],
+             "equipas": a["equipas"], "aviso": a.get("aviso"), **contas(r, a)}
+        if a["ids"]:
+            cartao_1gv.juntar_emblemas(j, a["comp"], a["ids"])
         return cartao_1gv.gerar(j)
     except Exception as ex:
         print(f"AVISO: não consegui gerar a imagem ({type(ex).__name__}: {ex}); envio em texto.")
@@ -161,7 +175,8 @@ def enviar(r, a, texto):
     if png:
         nomes = " / ".join(e["titulares"][0]["nome"] if e["titulares"] else "sem dados" for e in a["equipas"])
         try:
-            enviar_foto(png, f"⚽ {r.casa} vs {r.fora} · {r.hora}\n{nomes}\n{veredito(contas(r, a))}")
+            topo = f"⚠️ {a['aviso']}\n" if a.get("aviso") else ""
+            enviar_foto(png, f"{topo}⚽ {r.casa} vs {r.fora} · {r.hora}\n{nomes}\n{veredito(contas(r, a))}")
             return
         except Exception as ex:
             print(f"AVISO: o Telegram não aceitou a imagem ({type(ex).__name__}); envio em texto.")
@@ -228,29 +243,32 @@ def passagem(a, feitos):
             continue
         R = mk.ler_registo()
         reg = R[(R.data_jogo == r.data_jogo) & (R.casa == r.casa) & (R.fora == r.fora)]
-        res, tipo, texto = None, "", ""
+        res, tipo, texto, motivo = None, "", "", ""
         if competicao(r.liga) is None:
             if a.todos or faltam <= AVISO_NAO_SEGUIDO_MIN:
-                tipo, texto = "sem dados", mensagem_sem_onze(r, reg, "A ESPN não tem este jogo.")
+                tipo, motivo = "sem dados", "A ESPN não tem este jogo."
         else:
             res = analisar(r, reg)
             if res:
                 tipo, texto = "onze", mensagem(r, res)
             elif a.todos or faltam <= AVISO_SEM_ONZE_MIN:
-                tipo, texto = "sem onze", mensagem_sem_onze(r, reg, "O onze ainda não apareceu na ESPN.")
+                tipo, motivo = "sem onze", "O onze ainda não apareceu na ESPN."
+        if motivo:
+            texto = mensagem_sem_onze(r, reg, motivo)
+        dados = res or (previsto(r, reg, motivo) if motivo and len(reg) else None)     # sem marcadores registados, só texto
         if not texto:
             espera += 1
             continue
         print(texto + "\n")
         feitos.add(k)
         if a.sem_telegram:
-            png = imagem(r, res) if res else None
+            png = imagem(r, dados) if dados else None
             if png:
                 nome = f"onze_{r.casa}_{r.fora}.png".replace(" ", "_")
                 open(nome, "wb").write(png)
                 print(f"Imagem guardada: {nome}\n")
             continue
-        enviar(r, res, texto)
+        enviar(r, dados, texto)
         if res:
             atualizar_registo(r, res)
         novo = pd.DataFrame([[*k, f"{agora:%Y-%m-%d %H:%M}", tipo]], columns=CHAVE + ["enviado_em", "tipo"])

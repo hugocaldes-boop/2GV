@@ -39,6 +39,8 @@ CSS = """
   font-size:21px;font-weight:600;color:#e8f1f8}
 .alt small{display:block;font-weight:700;font-size:12.5px;letter-spacing:.16em;color:#8aa0b4;text-transform:uppercase}
 .alt b{color:#22e5ff;align-self:flex-end}
+.aviso{margin-top:22px;border:1px solid rgba(255,176,32,.55);border-radius:12px;background:rgba(255,176,32,.08);padding:14px 22px;
+  font-size:23px;font-weight:600;color:#ffcf7a}
 .fora{margin-top:13px;font-size:18px;font-weight:600;color:#ff8fa2}
 .ver{margin-top:16px;border-radius:14px;border:1px solid var(--c);padding:20px 26px;display:flex;align-items:center;gap:26px;
   background:rgba(9,21,34,.9);box-shadow:inset 0 0 26px rgba(34,229,255,.04)}
@@ -74,15 +76,16 @@ def _lado(j, k, nome):
 
 def pagina_html(j):
     ce, fe = j["equipas"]
-    v = j["veredito"]
+    v, ok = j["veredito"], not j.get("aviso")          # com aviso: ainda não há onze oficial
     num = lambda rot, val, c="": f'<div class="n"><small>{rot}</small><b class="{c}">{val}</b></div>'
     ev = "—" if j["ev"] is None else (("+" if j["ev"] >= 0 else "−") + nr(abs(j["ev"])) + " €")
     perc = lambda x: "—" if x is None else pc(x)
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>{base._css()}{CSS}</style></head>
 <body><div class="topo"></div><div class="wrap">
 <div class="cab"><div><div class="dia">{html.escape(base.dia_texto(j["dia"]))}</div><h1>ALERTA 1GV</h1>
-<div class="sub">{html.escape(j["liga"])} · marcadores titulares</div></div>
-<div class="badge"><span style="color:#d7ff2e">ONZE OFICIAL</span></div></div>
+<div class="sub">{html.escape(j["liga"])} · {"marcadores titulares" if ok else "marcadores previstos"}</div></div>
+<div class="badge"{"" if ok else ' style="border-color:#ffb020"'}><span style="color:{"#d7ff2e" if ok else "#ffb020"}">{"ONZE OFICIAL" if ok else "ONZE POR CONFIRMAR"}</span></div></div>
+{"" if ok else f'<div class="aviso">{html.escape(j["aviso"])}</div>'}
 <div class="jogo">{_lado(j, "c", ce["nome"])}<div class="meio"><div class="h">{html.escape(j["hora"])}</div><div class="v">vs</div></div>
 {_lado(j, "f", fe["nome"])}</div>
 <div class="duas">{_equipa(ce)}{_equipa(fe)}</div>
