@@ -28,21 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          pip install -q pillow
-          cat > /tmp/t.py <<'X'
-          import sys,base64,io;sys.path.insert(0,".")
-          import onzes_1gv as o,marcador as mk
-          from datetime import datetime
-          from PIL import Image
-          R=mk.ler_registo()
-          for r,_ in o.jogos_de_hoje(datetime(2026,12,22)):
-              if r.casa!="Sp Lisbon": continue
-              a=o.analisar(r,R[(R.data_jogo==r.data_jogo)&(R.casa==r.casa)])
-              p=o.imagem(r,a);im=Image.open(io.BytesIO(p)).convert("RGB");print("TAM",len(p),im.size)
-              im.thumbnail((1100,1100));b=io.BytesIO();im.save(b,"JPEG",quality=70);print("IMG64",base64.b64encode(b.getvalue()).decode())
-          X
-          python /tmp/t.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
