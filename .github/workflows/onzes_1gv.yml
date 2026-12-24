@@ -28,21 +28,7 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
       - name: Esperar pelos onzes e avisar
-        run: |
-          cat > /tmp/t.py <<'X'
-          import sys;sys.path.insert(0,".")
-          import onzes_1gv as o,marcador as mk,pandas as pd
-          from datetime import datetime
-          J=o.jogos_de_hoje(datetime(2026,12,26));E=mk.jogos_espn("eng.1",pd.Timestamp("2026-12-26"))
-          for r,_ in J:
-              ev=mk.ligar(r.casa,r.fora,E);assert ev,r.casa
-              odds=[float(x) for x in (r.odd_1,r.odd_x,r.odd_2)];lc,lf=o.lambdas_odds(*odds);eq=[]
-              for i,n,le,la in ((ev["casa_id"],r.casa,lc,lf),(ev["fora_id"],r.fora,lf,lc)):
-                  eq.append(dict(nome=n,le=le,la=la,titulares=[dict(p,prob=mk.prob_primeiro(le,la,p["quota"])) for p in mk.quotas(mk.plantel("eng.1",i))[:3]]))
-              c=o.contas(r,dict(lam=(lc,lf),equipas=eq))
-              print("RES",r.hora,r.casa,"-",r.fora,{k:(round(v,4) if isinstance(v,float) else v) for k,v in c.items()},"lam",round(lc,2),round(lf,2),"|"," || ".join(", ".join(f"{p['nome']} {100*p['prob']:.1f}" for p in e["titulares"]) for e in eq))
-          X
-          python /tmp/t.py
+        run: python -u onzes_1gv.py --git
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
