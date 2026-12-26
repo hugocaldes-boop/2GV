@@ -11,11 +11,13 @@ JOGOS_POR_IMAGEM = 10
 TEXTOS = {"sim": "COMPENSA", "quase": "QUASE NULA", "nao": "NÃO COMPENSA", "": "SEM CÁLCULO"}
 CSS = """
 .linha{margin-top:13px;border-radius:14px;border:1px solid rgba(34,229,255,.26);border-left:6px solid var(--c);padding:14px 22px 14px 18px;
-  display:grid;grid-template-columns:96px 1fr 132px 190px;align-items:center;column-gap:18px;
+  display:grid;grid-template-columns:92px 1fr 118px 172px;align-items:center;column-gap:18px;
   background:linear-gradient(180deg,rgba(17,36,55,.88),rgba(9,21,34,.9))}
 .linha .h{font-family:'Orbitron';font-weight:700;font-size:25px;color:#22e5ff;text-shadow:0 0 10px rgba(34,229,255,.5)}
 .eqs{min-width:0}
-.eql{display:grid;grid-template-columns:38px 218px 1fr auto;align-items:center;column-gap:12px;height:42px}
+.eql{display:grid;grid-template-columns:38px 176px 1fr auto;align-items:center;column-gap:12px;height:42px}
+h1{margin-top:20px}
+.eql img.esc{filter:drop-shadow(0 0 1.5px rgba(255,255,255,.75))}
 .eql .esc{width:36px;height:36px}.eql .esc.fb{font-size:10px}
 .eql .t{font-weight:700;font-size:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .eql .m{font-weight:600;font-size:21px;color:#c9d8e4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -26,7 +28,7 @@ CSS = """
 .ev{text-align:right}
 .ev b{display:block;font-family:'Orbitron';font-weight:700;font-size:29px;line-height:1.1;color:var(--c);white-space:nowrap}
 .ev span{font-weight:700;font-size:16px;letter-spacing:.06em;color:var(--c);white-space:nowrap}
-.cab2{display:grid;grid-template-columns:96px 1fr 132px 190px;column-gap:18px;padding:0 23px 0 24px;margin-top:26px}
+.cab2{display:grid;grid-template-columns:92px 1fr 118px 172px;column-gap:18px;padding:0 23px 0 24px;margin-top:26px}
 .cab2 div:last-child{text-align:right}
 .linha+.nota{margin-top:20px}
 .nota{border:1px solid rgba(255,176,32,.55);border-radius:12px;background:rgba(255,176,32,.08);padding:13px 22px;font-size:21px;
