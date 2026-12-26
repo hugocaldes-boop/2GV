@@ -60,6 +60,7 @@ ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/{liga}"
 PASTA = os.path.dirname(os.path.abspath(__file__))
 FICHEIRO_REGISTO = os.path.join(PASTA, "registo_marcador.csv")
 FICHEIRO_1GV = os.path.join(PASTA, "jogos_1gv.csv")
+FICHEIRO_ENVIADOS = os.path.join(PASTA, "onzes_enviados.csv")      # escrito pelo onzes_1gv.py
 COLUNAS_REGISTO = ["data_jogo", "hora", "liga", "casa", "fora", "evento_espn", "jogador", "id_jogador", "equipa",
                    "quota", "golos_jogador", "remates_baliza_jogador", "lam_equipa", "lam_adversario",
                    "p_primeiro", "odd_justa", "odd_minima", "odd_casa", "primeiro_marcador", "acertou", "registado_em",
@@ -381,6 +382,10 @@ def guardar_registo(R, C):
         chave = ["evento_espn", "id_jogador"]
         existentes = set(map(tuple, R[chave].astype(str).values)) if len(R) else set()
         novos = novos[[tuple(x) not in existentes for x in novos[chave].values]]
+        if os.path.exists(FICHEIRO_ENVIADOS):      # com o alerta do onze enviado, os marcadores desse jogo já não mudam
+            jogo = ["data_jogo", "casa", "fora"]
+            enviados = set(map(tuple, pd.read_csv(FICHEIRO_ENVIADOS, dtype=str)[jogo].values))
+            novos = novos[[tuple(x) not in enviados for x in novos[jogo].values]]
         R = pd.concat([R, novos], ignore_index=True)
     R = R.reindex(columns=COLUNAS_REGISTO).fillna("")
     R.to_csv(FICHEIRO_REGISTO, index=False, encoding="utf-8")
