@@ -31,6 +31,10 @@ h1{margin-top:20px}
 .cab2{display:grid;grid-template-columns:92px 1fr 118px 172px;column-gap:18px;padding:0 23px 0 24px;margin-top:26px}
 .cab2 div:last-child{text-align:right}
 .linha+.nota{margin-top:20px}
+.prov{margin-top:24px;border:2px solid #ffb020;border-radius:14px;background:rgba(255,176,32,.10);padding:16px 24px;
+  display:flex;align-items:center;gap:22px;box-shadow:0 0 22px rgba(255,176,32,.12)}
+.prov b{font-family:'Orbitron';font-weight:900;font-size:26px;letter-spacing:.08em;color:#ffb020;white-space:nowrap}
+.prov span{font-size:22px;font-weight:600;line-height:1.25;color:#ffe2a8}
 .nota{border:1px solid rgba(255,176,32,.55);border-radius:12px;background:rgba(255,176,32,.08);padding:13px 22px;font-size:21px;
   font-weight:600;color:#ffcf7a}
 """
@@ -57,11 +61,12 @@ def pagina_html(js, total, pag, n_pag):
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>{base._css()}{CSS}</style></head>
 <body><div class="topo"></div><div class="wrap">
 <div class="cab"><div><div class="dia">{html.escape(base.dia_texto(js[0]["dia"]))}</div><h1>PREVISÃO 1GV</h1>
-<div class="sub">Jogos de hoje, do que mais compensa para o que menos compensa</div></div>
+<div class="sub">Marcadores provisórios · do jogo que mais compensa para o que menos compensa</div></div>
 <div class="badge"><b>{total}</b><span>{"JOGO" if total == 1 else "JOGOS"}{n}</span></div></div>
+<div class="prov"><b>⚠ PROVISÓRIO</b><span>Ainda sem os onzes. Quando saírem os 11 iniciais, recebes os marcadores definitivos num novo alerta (cerca de 1 hora antes de cada jogo).</span></div>
 <div class="cab2"><div>Hora</div><div>Marcador previsto · prob. do 1.º golo</div><div>Paga a dobrar</div><div>Por 100 €</div></div>
 {"".join(_linha(j) for j in js)}
-<div class="nota">Previsão sem os onzes. Espera pelo alerta com o onze oficial antes de apostar.</div>
+<div class="nota">Não apostes só com esta previsão: espera pelo alerta com os marcadores definitivos.</div>
 <div class="rodape"><div>Paga a dobrar = o marcador faz o 1.º golo e a equipa dele não ganha · contas com as odds da lista</div>
 <b>+18 · Aposta com responsabilidade</b></div></div>
 <script>window.addEventListener('load',function(){{document.documentElement.setAttribute('data-h',Math.ceil(document.body.getBoundingClientRect().height));}});</script>

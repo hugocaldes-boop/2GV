@@ -66,15 +66,15 @@ def imagens(L):
 
 
 def enviar(L, dia):
-    texto = "\n".join([f"🔮 Previsão 1GV · {dia:%d/%m}"] + [f"{r.hora} {oz.legenda_curta(r, a)}" for r, a, _ in L]
-                      + ["Valores por 100 €. Sem os onzes: espera pelo alerta oficial."])
+    texto = "\n".join([f"🔮 Previsão 1GV · {dia:%d/%m} · PROVISÓRIA"] + [f"{r.hora} {oz.legenda_curta(r, a)}" for r, a, _ in L]
+                      + ["Valores por 100 €.", "⚠️ Marcadores provisórios, ainda sem os onzes. Quando saírem os 11 iniciais, envio os marcadores definitivos."])
     pngs = imagens(L)
     try:
         if len(pngs) == 1:
-            enviar_foto(pngs[0], f"🔮 Previsão 1GV · {dia:%d/%m}")
+            enviar_foto(pngs[0], f"🔮 Previsão 1GV · {dia:%d/%m} · PROVISÓRIA\n⚠️ Marcadores provisórios, ainda sem os onzes. Quando saírem os 11 iniciais, envio os marcadores definitivos.")
             return
         if pngs:
-            oz.enviar_album(pngs, f"🔮 Previsão 1GV · {dia:%d/%m}")
+            oz.enviar_album(pngs, f"🔮 Previsão 1GV · {dia:%d/%m} · PROVISÓRIA\n⚠️ Marcadores provisórios, ainda sem os onzes. Quando saírem os 11 iniciais, envio os marcadores definitivos.")
             return
     except Exception as ex:
         print(f"AVISO: o Telegram não aceitou a imagem ({type(ex).__name__}); envio em texto.")
