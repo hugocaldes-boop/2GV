@@ -10,3 +10,7 @@ data_jogo,hora,liga,casa,fora,odd_1,odd_x,odd_2,perda_pct,resultado
 2026-12-26,15:00,E0,Tottenham,Bournemouth,2.19,3.45,3.00,,
 2026-12-26,17:30,E0,Hull,Liverpool,5.35,4.25,1.52,,
 2026-12-26,20:00,E0,Newcastle,Man City,3.70,3.90,1.81,,
+2026-12-27,14:00,E0,Coventry,Chelsea,4.50,4.00,1.65,,
+2026-12-27,15:30,P1,Santa Clara,Estrela,1.87,3.45,3.90,,
+2026-12-27,16:30,E0,Man United,Nott'm Forest,2.01,3.60,3.30,,
+2026-12-27,19:00,E0,Crystal Palace,Arsenal,7.20,4.75,1.37,,
