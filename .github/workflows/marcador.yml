@@ -28,13 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          pip install -q pillow
-          python previsao_1gv.py --sem-telegram --data 2026-12-26
-          python -c "
-          import base64,io;from PIL import Image
-          im=Image.open('previsao_1.png').convert('RGB');im.thumbnail((1121,2400));b=io.BytesIO();im.save(b,'JPEG',quality=78);print('IMG64',base64.b64encode(b.getvalue()).decode())"
-          rm -f previsao_*.png
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
