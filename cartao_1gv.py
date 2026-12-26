@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Cartão de 1GV em imagem (PNG) para o Telegram: um jogo por imagem, já com os onzes oficiais. Usa o estilo, as fontes e o
+Cartão de 1GV em imagem (PNG) para o Telegram, já com os onzes oficiais: um jogo, ou os vários jogos que começam à mesma hora. Usa o estilo, as fontes e o
 Chrome do cartao_alertas.py. O onzes_1gv.py prepara os dados e chama gerar().
 
 Teste sem Telegram:  python cartao_1gv.py --demo     (gera demo_1gv.png)
@@ -41,6 +41,9 @@ CSS = """
 .alt b{color:#22e5ff;align-self:flex-end}
 .aviso{margin-top:22px;border:1px solid rgba(255,176,32,.55);border-radius:12px;background:rgba(255,176,32,.08);padding:14px 22px;
   font-size:23px;font-weight:600;color:#ffcf7a}
+.sep{margin-top:34px;border-top:2px dashed rgba(34,229,255,.28)}
+.lg{margin-top:26px;font-family:'Orbitron';font-weight:700;font-size:17px;letter-spacing:.14em;color:#22e5ff;text-transform:uppercase}
+.lg+.jogo,.lg+.aviso{margin-top:12px}
 .fora{margin-top:13px;font-size:18px;font-weight:600;color:#ff8fa2}
 .ver{margin-top:16px;border-radius:14px;border:1px solid var(--c);padding:20px 26px;display:flex;align-items:center;gap:26px;
   background:rgba(9,21,34,.9);box-shadow:inset 0 0 26px rgba(34,229,255,.04)}
@@ -74,23 +77,41 @@ def _lado(j, k, nome):
     return f'<div class="{cls}">{base._emblema(j, k, nome)}<div class="t{" pq" if len(nome) > 13 else ""}">{html.escape(nome)}</div></div>'
 
 
-def pagina_html(j):
+def _bloco(j, com_liga=False):
+    """Um jogo: equipas e hora, aviso (se não há onze oficial), os dois marcadores e o veredito."""
     ce, fe = j["equipas"]
-    v, ok = j["veredito"], not j.get("aviso")          # com aviso: ainda não há onze oficial
+    v = j["veredito"]
     num = lambda rot, val, c="": f'<div class="n"><small>{rot}</small><b class="{c}">{val}</b></div>'
     ev = "—" if j["ev"] is None else (("+" if j["ev"] >= 0 else "−") + nr(abs(j["ev"])) + " €")
     perc = lambda x: "—" if x is None else pc(x)
-    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{base._css()}{CSS}</style></head>
-<body><div class="topo"></div><div class="wrap">
-<div class="cab"><div><div class="dia">{html.escape(base.dia_texto(j["dia"]))}</div><h1>ALERTA 1GV</h1>
-<div class="sub">{html.escape(j["liga"])} · {"marcadores titulares" if ok else "marcadores previstos"}</div></div>
-<div class="badge"{"" if ok else ' style="border-color:#ffb020"'}><span style="color:{"#d7ff2e" if ok else "#ffb020"}">{"ONZE OFICIAL" if ok else "ONZE POR CONFIRMAR"}</span></div></div>
-{"" if ok else f'<div class="aviso">{html.escape(j["aviso"])}</div>'}
+    liga = f'<div class="lg">{html.escape(j["liga"])}{" · onze por confirmar" if j.get("aviso") else " · onze oficial"}</div>' if com_liga else ""
+    return f"""{liga}{"" if not j.get("aviso") else f'<div class="aviso">{html.escape(j["aviso"])}</div>'}
 <div class="jogo">{_lado(j, "c", ce["nome"])}<div class="meio"><div class="h">{html.escape(j["hora"])}</div><div class="v">vs</div></div>
 {_lado(j, "f", fe["nome"])}</div>
 <div class="duas">{_equipa(ce)}{_equipa(fe)}</div>
 <div class="ver" style="--c:{CORES[v]}"><div class="r">{TEXTOS[v]}</div>{num("Paga a dobrar", perc(j["p"]))}{num("Perda", perc(j["perda"]))}
-{num("Perda máxima", perc(j["maximo"]))}{num("Por 100 €", ev, "c")}</div>
+{num("Perda máxima", perc(j["maximo"]))}{num("Por 100 €", ev, "c")}</div>"""
+
+
+def pagina_html(js):
+    """js: um jogo (dicionário) ou vários jogos da mesma hora (lista) numa só imagem."""
+    js = js if isinstance(js, list) else [js]
+    j0, varios = js[0], len(js) > 1
+    ok = not any(j.get("aviso") for j in js)          # com aviso: ainda não há onze oficial
+    ligas = list(dict.fromkeys(j["liga"] for j in js))
+    sub = (" · ".join(ligas) if len(ligas) <= 2 else "Vários campeonatos") + (f" · {len(js)} jogos às {js[0]['hora']}" if varios else "")
+    sub += "" if varios else (" · marcadores titulares" if ok else " · marcadores previstos")
+    sep = '<div class="sep"></div>'
+    corpo = sep.join(_bloco(j, com_liga=varios and len(ligas) > 1) for j in js)
+    if varios and len(ligas) == 1:
+        corpo = sep.join(_bloco(j) for j in js)
+    badge = ("ONZE OFICIAL" if not varios else "ONZES OFICIAIS") if ok else ("ONZE POR CONFIRMAR" if not varios else "ONZES (VER AVISOS)")
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>{base._css()}{CSS}</style></head>
+<body><div class="topo"></div><div class="wrap">
+<div class="cab"><div><div class="dia">{html.escape(base.dia_texto(j0["dia"]))}</div><h1>ALERTA 1GV</h1>
+<div class="sub">{html.escape(sub)}</div></div>
+<div class="badge"{"" if ok else ' style="border-color:#ffb020"'}><span style="color:{"#d7ff2e" if ok else "#ffb020"}">{badge}</span></div></div>
+{corpo}
 <div class="rodape"><div>Paga a dobrar = o marcador faz o 1.º golo e a equipa dele não ganha · confirma as odds antes de apostar</div>
 <b>+18 · Aposta com responsabilidade</b></div></div>
 <script>window.addEventListener('load',function(){{document.documentElement.setAttribute('data-h',Math.ceil(document.body.getBoundingClientRect().height));}});</script>
@@ -108,8 +129,19 @@ def juntar_emblemas(j, comp, ids):
         print(f"AVISO: sem emblemas ({type(ex).__name__}: {ex})")
 
 
+JOGOS_POR_IMAGEM = 3        # o Telegram recusa fotos muito altas; mais jogos à mesma hora vão em várias imagens da mesma mensagem
+
+
 def gerar(j):
+    """Um jogo (dicionário) ou vários da mesma hora (lista, até JOGOS_POR_IMAGEM) numa imagem."""
     return base.html_para_png(pagina_html(j))
+
+
+def gerar_varios(js):
+    """Lista de PNG para os jogos da mesma hora, até JOGOS_POR_IMAGEM por imagem."""
+    n = -(-len(js) // JOGOS_POR_IMAGEM)                     # repartidos por igual: 4 jogos -> 2 + 2
+    cortes = [round(i * len(js) / n) for i in range(n + 1)]
+    return [gerar(js[a:b]) for a, b in zip(cortes, cortes[1:])]
 
 
 if __name__ == "__main__":
@@ -123,3 +155,9 @@ if __name__ == "__main__":
                 {"nome": "Liverpool", "titulares": [t("Alexander Isak", .213), t("Dominik Szoboszlai", .118)], "nao_titular": []}]}
     open("demo_1gv.png", "wb").write(gerar(demo))
     print("demo_1gv.png")
+    outro = dict(demo, hora="17:30", p=.081, perda=.0765, maximo=.075, ev=-0.3, veredito="quase", equipas=[
+        {"nome": "Hull", "titulares": [t("Oli McBurnie", .071)], "nao_titular": []},
+        {"nome": "Arsenal", "titulares": [t("Viktor Gyökeres", .22), t("Bukayo Saka", .12)], "nao_titular": []}])
+    for n, png in enumerate(gerar_varios([demo, outro, dict(outro, aviso="O onze ainda não apareceu na ESPN. Confirma o onze à mão antes de apostar.")]), 1):
+        open(f"demo_1gv_varios_{n}.png", "wb").write(png)
+        print(f"demo_1gv_varios_{n}.png")
