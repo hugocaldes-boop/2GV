@@ -28,45 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/t.py <<'X'
-          import sys,json;sys.path.insert(0,".")
-          import requests,pandas as pd,alertas_futebol as a,cartao_alertas as c
-          from concurrent.futures import ThreadPoolExecutor
-          H=c.CABECALHOS;fx=a.ler_csv(a.URL_FIXTURES);fx["Date"]=pd.to_datetime(fx["Date"],dayfirst=True)
-          print("RES colunas",[k for k in fx.columns if k.startswith(("Avg","B365","Max"))][:14])
-          D=pd.date_range("2026-12-27","2027-01-04")
-          def g(x):
-              l,s,d=x;r=requests.get(c.ESPN.format(liga=s,dia=f"{d:%Y%m%d}"),headers=H,timeout=20);return l,d,(r.json().get("events",[]) if r.ok else [])
-          with ThreadPoolExecutor(8) as ex: X=list(ex.map(g,[(l,s,d) for l,s in c.LIGAS_ESPN.items() for d in D]))
-          one=[0]
-          def dec(m):
-              if m in (None,"","OFF"): return None
-              m=float(str(m).replace("EVEN","100"));return 1+(m/100 if m>0 else 100/-m)
-          for l in c.LIGAS_ESPN:
-              out=[]
-              for L,d,E in X:
-                  if L!=l or not E: continue
-                  k=0
-                  for e in E:
-                      p=e["competitions"][0];o=[z for z in (p.get("odds") or []) if z]
-                      if o:
-                          k+=1
-                          if one[0]<1: one[0]+=1;print("RES bruto",json.dumps(o[0])[:2600])
-                  out.append(f"{d:%d/%m}:{k}/{len(E)}")
-              print("RES",l,"com odds/jogos",*out)
-          n=0
-          for L,d,E in X:
-              for e in E:
-                  p=e["competitions"][0];o=[z for z in (p.get("odds") or []) if z]
-                  t={z["homeAway"]:z["team"]["displayName"] for z in p["competitors"]}
-                  if not o or n>=14: continue
-                  f=fx[(fx.Div==L)&(fx.Date==d)];b=[(min(c._sim(q.HomeTeam,t["home"]),c._sim(q.AwayTeam,t["away"])),i) for i,q in f.iterrows()]
-                  if not b or max(b)[0]<.6: continue
-                  q=f.loc[max(b)[1]];n+=1
-                  print("RES cmp",q.HomeTeam,q.AwayTeam,"site",[q.get(k) for k in ("AvgH","AvgD","AvgA","Avg>2.5","Avg<2.5")],"espn",json.dumps({k:o[0].get(k) for k in ("overUnder","overOdds","underOdds","drawOdds","homeTeamOdds","awayTeamOdds","moneyline","total")})[:900])
-          X
-          python /tmp/t.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
