@@ -28,27 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/t.py <<'X'
-          import sys;sys.path.insert(0,".")
-          import marcador as mk,ausencias as a,pandas as pd
-          from marcadores_hoje import onze
-          ev=[e for e in mk.jogos_espn("eng.1",pd.Timestamp("2026-12-27")) if "Chelsea" in e["fora"]][0]
-          for p in mk.quotas(mk.plantel("eng.1",ev["fora_id"]))[:7]: print("RES q",{k:(round(v,3) if isinstance(v,float) else v) for k,v in p.items()})
-          js=mk.get_json(mk.URL_FPL if hasattr(mk,"URL_FPL") else a.URL_FPL)
-          for x in js["elements"]:
-              if x["web_name"] in ("Rogers","João Pedro","J.Pedro"): print("RES fpl",{k:x.get(k) for k in ("web_name","team","minutes","starts","goals_scored","expected_goals","expected_goals_per_90","penalties_order","penalties_missed")})
-              if x["web_name"] in ("Rogers","João Pedro"):
-                  h=mk.get_json("https://fantasy.premierleague.com/api/element-summary/%d/"%x["id"])["history"]
-                  print("RES hist",x["web_name"],[(z["kickoff_time"][:10],z["minutes"],z["goals_scored"],z["expected_goals"]) for z in h])
-          c=0
-          for d,i in [(None,x[1]) for x in a._ultimos_jogos("eng.1",ev["fora_id"],pd.Timestamp(ev["data"]))][:1]:
-              js=mk.get_json(mk.ESPN.format(liga="eng.1")+"/summary?event="+i)
-              for t in js["rosters"]:
-                  for r in t["roster"]:
-                      if r["athlete"]["displayName"] in ("João Pedro","Morgan Rogers"): print("RES st",r["athlete"]["displayName"],[(z["name"],z["value"]) for z in r.get("stats",[])])
-          X
-          python /tmp/t.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
