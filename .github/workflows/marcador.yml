@@ -28,7 +28,34 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          cat > /tmp/t.py <<'X'
+          import requests,json
+          H={"User-Agent":"Mozilla/5.0"}
+          def g(u):
+              try:
+                  r=requests.get(u,headers=H,timeout=12)
+                  try: return r.status_code,r.json()
+                  except Exception: return r.status_code,r.text[:200]
+              except Exception as e: return type(e).__name__,None
+          b="https://site.api.espn.com/apis/site/v2/sports/soccer/"
+          for l in ("eng.1","por.1","esp.1","ita.1"):
+              c,j=g(b+l+"/injuries");print("RES inj",l,c,json.dumps(j)[:500])
+          c,j=g(b+"eng.1/scoreboard?dates=20261227")
+          for e in j["events"][:3]:
+              c2,s=g(b+"eng.1/summary?event="+e["id"]);print("RES sum",e["name"],c2,list(s) if isinstance(s,dict) else s,json.dumps(s.get("injuries"))[:300])
+              t=e["competitions"][0]["competitors"][0]["team"]["id"]
+              c3,q=g(b+"eng.1/teams/"+t+"/roster");A=(q or {}).get("athletes",[]);print("RES ros",c3,len(A),[(a.get("displayName"),a.get("status",{}).get("type"),a.get("injuries")) for a in A if a.get("injuries") or a.get("status",{}).get("type")!="active"][:8],json.dumps(A[0])[:500] if A else "")
+              print("RES core",g("https://sports.core.api.espn.com/v2/sports/soccer/leagues/eng.1/teams/"+t+"/injuries"))
+          c,j=g("https://fantasy.premierleague.com/api/bootstrap-static/");print("RES fpl",c)
+          if isinstance(j,dict):
+              tm={t["id"]:t["name"] for t in j["teams"]}
+              for x in j["elements"]:
+                  if x["status"]!="a" and tm[x["team"]] in("Man Utd","Nott'm Forest","Chelsea","Arsenal"): print("RES fpl",tm[x["team"]],x["web_name"],x["status"],x["chance_of_playing_next_round"],x["news"],x["news_added"])
+          for u in ("https://www.sofascore.com/api/v1/sport/football/scheduled-events/2026-12-27","https://www.fotmob.com/api/matches?date=20261227","https://www.transfermarkt.com/premier-league/verletztespieler/wettbewerb/GB1","https://www.transfermarkt.pt/liga-portugal/verletztespieler/wettbewerb/PO1","https://www.zerozero.pt/","https://api.football-data.org/v4/competitions"):
+              c,j=g(u);print("RES",u,c,str(j)[:150].replace("\n"," "))
+          X
+          python /tmp/t.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
