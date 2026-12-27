@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Previsão de 1GV às 08:00 (hora de Lisboa) do dia dos jogos: uma imagem com todos os jogos desse dia em jogos_1gv.csv, os
-marcadores previstos (ainda sem os onzes) e se compensa com as odds da lista. Os alertas com o onze oficial são do onzes_1gv.py.
+marcadores previstos (ainda sem os onzes) e a perda total abaixo da qual vale a pena apostar. Os alertas com o onze oficial são do onzes_1gv.py.
 
 O GitHub atrasa as tarefas agendadas, por isso a execução pode começar de madrugada e espera pelas 08:00. Se só arrancar
 depois, envia logo, apenas com os jogos que ainda não começaram. previsao_enviada.csv garante um só envio por dia.
@@ -56,12 +56,12 @@ def prever(r, reg):
 
 
 def preparar(jogos):
-    """[(r, dados, cartão)] do que mais compensa para o que menos compensa; os que não têm contas ficam no fim."""
+    """[(r, dados, cartão)] do maior limite de perda para o menor; os que não têm contas ficam no fim."""
     R, out = mk.ler_registo(), []
     for r, _ in jogos:
         a = prever(r, R[(R.data_jogo == r.data_jogo) & (R.casa == r.casa) & (R.fora == r.fora)])
         out.append((r, a, oz.dados_cartao(r, a)))
-    return sorted(out, key=lambda x: (x[2]["ev"] is None, -(x[2]["ev"] or 0)))
+    return sorted(out, key=lambda x: (x[2]["limite"] is None, -(x[2]["limite"] or 0)))
 
 
 def imagens(L):
@@ -75,7 +75,7 @@ def imagens(L):
 
 def enviar(L, dia):
     texto = "\n".join([f"🔮 Previsão 1GV · {dia:%d/%m} · PROVISÓRIA"] + [f"{r.hora} {oz.legenda_curta(r, a)}" for r, a, _ in L]
-                      + ["Valores por 100 €.", "⚠️ Marcadores provisórios, ainda sem os onzes. Quando saírem os 11 iniciais, envio os marcadores definitivos."])
+                      + ["👉 Aposta só se a perda total for inferior ao valor de cada jogo.", "⚠️ Marcadores provisórios, ainda sem os onzes. Quando saírem os 11 iniciais, envio os marcadores definitivos."])
     fora = [f"🚑 {e['nome']}: sem {', '.join(e['retirados'])}" for _, a, _ in L for e in a["equipas"] if e.get("retirados")]
     texto += "\n" + "\n".join(fora) if fora else ""
     pngs = imagens(L)

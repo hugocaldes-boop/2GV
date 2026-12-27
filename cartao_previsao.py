@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Imagem (PNG) com a previsão de 1GV para todos os jogos do dia, do que mais compensa para o que menos compensa.
+"""Imagem (PNG) com a previsão de 1GV para todos os jogos do dia, do maior limite de perda para o menor.
 O previsao_1gv.py prepara os dados e chama gerar_paginas(). Usa o estilo do cartao_alertas.py."""
 import html
 
 import cartao_alertas as base
-from cartao_1gv import CORES
-from cartao_alertas import nr, pc
+from cartao_1gv import COR_LIMITE, COR_SEM
+from cartao_alertas import pc
 
 JOGOS_POR_IMAGEM = 10
-TEXTOS = {"sim": "COMPENSA", "quase": "QUASE NULA", "nao": "NÃO COMPENSA", "": "SEM CÁLCULO"}
 CSS = """
 .linha{margin-top:13px;border-radius:14px;border:1px solid rgba(34,229,255,.26);border-left:6px solid var(--c);padding:14px 22px 14px 18px;
-  display:grid;grid-template-columns:92px 1fr 118px 172px;align-items:center;column-gap:18px;
+  display:grid;grid-template-columns:92px 1fr 128px 190px;align-items:center;column-gap:18px;
   background:linear-gradient(180deg,rgba(17,36,55,.88),rgba(9,21,34,.9))}
 .linha .h{font-family:'Orbitron';font-weight:700;font-size:25px;color:#22e5ff;text-shadow:0 0 10px rgba(34,229,255,.5)}
 .eqs{min-width:0}
@@ -24,11 +23,11 @@ h1{margin-top:20px}
 .eql .p{font-weight:700;font-size:21px;color:#22e5ff}
 .dob small,.cab2{font-weight:700;font-size:12.5px;letter-spacing:.12em;color:#8aa0b4;text-transform:uppercase}
 .dob b{display:block;font-weight:700;font-size:27px;line-height:1.1}
-.dob span{font-weight:500;font-size:16px;color:#9db4c8}
+.dob span{font-weight:500;font-size:16px;color:#9db4c8;white-space:nowrap}
 .ev{text-align:right}
 .ev b{display:block;font-family:'Orbitron';font-weight:700;font-size:29px;line-height:1.1;color:var(--c);white-space:nowrap}
-.ev span{font-weight:700;font-size:16px;letter-spacing:.06em;color:var(--c);white-space:nowrap}
-.cab2{display:grid;grid-template-columns:92px 1fr 118px 172px;column-gap:18px;padding:0 23px 0 24px;margin-top:26px}
+.ev span{font-weight:600;font-size:16px;color:#c9d8e4;white-space:nowrap}
+.cab2{display:grid;grid-template-columns:92px 1fr 128px 190px;column-gap:18px;padding:0 23px 0 24px;margin-top:26px}
 .cab2 div:last-child{text-align:right}
 .linha+.nota{margin-top:20px}
 .prov{margin-top:24px;border:2px solid #ffb020;border-radius:14px;background:rgba(255,176,32,.10);padding:16px 24px;
@@ -56,13 +55,12 @@ def _ausencias_html(js):
 
 
 def _linha(j):
-    v = j["veredito"]
-    ev = "—" if j["ev"] is None else ("+" if j["ev"] >= 0 else "−") + nr(abs(j["ev"])) + " €"
+    lim = j["limite"]
     perc = lambda x: "—" if x is None else pc(x)
-    return (f'<div class="linha" style="--c:{CORES[v]}"><div class="h">{html.escape(j["hora"])}</div>'
+    return (f'<div class="linha" style="--c:{COR_SEM if lim is None else COR_LIMITE}"><div class="h">{html.escape(j["hora"])}</div>'
             f'<div class="eqs">{_equipa(j, "c", j["equipas"][0])}{_equipa(j, "f", j["equipas"][1])}</div>'
-            f'<div class="dob"><b>{perc(j["p"])}</b><span>perda {perc(j["perda"])}</span></div>'
-            f'<div class="ev"><b>{ev}</b><span>{TEXTOS[v]}</span></div></div>')
+            f'<div class="dob"><b>{perc(j["p"])}</b><span>perda lista {perc(j["perda"])}</span></div>'
+            f'<div class="ev"><span>{"sem cálculo" if lim is None else "se a perda for inferior a"}</span><b>{perc(lim)}</b></div></div>')
 
 
 def pagina_html(js, total, pag, n_pag):
@@ -70,14 +68,14 @@ def pagina_html(js, total, pag, n_pag):
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>{base._css()}{CSS}</style></head>
 <body><div class="topo"></div><div class="wrap">
 <div class="cab"><div><div class="dia">{html.escape(base.dia_texto(js[0]["dia"]))}</div><h1>PREVISÃO 1GV</h1>
-<div class="sub">Marcadores provisórios · do jogo que mais compensa para o que menos compensa</div></div>
+<div class="sub">Marcadores provisórios · aposta só se a perda total for inferior ao limite de cada jogo</div></div>
 <div class="badge"><b>{total}</b><span>{"JOGO" if total == 1 else "JOGOS"}{n}</span></div></div>
 <div class="prov"><b>⚠ PROVISÓRIO</b><span>Ainda sem os onzes. Quando saírem os 11 iniciais, recebes os marcadores definitivos num novo alerta (cerca de 1 hora antes de cada jogo).</span></div>
-<div class="cab2"><div>Hora</div><div>Marcador previsto · prob. do 1.º golo</div><div>Paga a dobrar</div><div>Por 100 €</div></div>
+<div class="cab2"><div>Hora</div><div>Marcador previsto · prob. do 1.º golo</div><div>Paga a dobrar</div><div>Aposta</div></div>
 {"".join(_linha(j) for j in js)}
 {_ausencias_html(js)}
 <div class="nota">Não apostes só com esta previsão: espera pelo alerta com os marcadores definitivos.</div>
-<div class="rodape"><div>Paga a dobrar = o marcador faz o 1.º golo e a equipa dele não ganha · contas com as odds da lista</div>
+<div class="rodape"><div>Paga a dobrar = o marcador faz o 1.º golo e a equipa dele não ganha · perda lista = com as odds que enviaste</div>
 <b>+18 · Aposta com responsabilidade</b></div></div>
 <script>window.addEventListener('load',function(){{document.documentElement.setAttribute('data-h',Math.ceil(document.body.getBoundingClientRect().height));}});</script>
 </body></html>"""

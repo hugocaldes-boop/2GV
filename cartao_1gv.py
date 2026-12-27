@@ -10,10 +10,9 @@ import sys
 from datetime import datetime
 
 import cartao_alertas as base
-from cartao_alertas import nr, pc
+from cartao_alertas import pc
 
-CORES = {"sim": "#d7ff2e", "quase": "#ffb020", "nao": "#ff5470", "": "#9db4c8"}
-TEXTOS = {"sim": "COMPENSA", "quase": "MARGEM QUASE NULA", "nao": "NÃO COMPENSA", "": "SEM CÁLCULO"}
+COR_LIMITE, COR_SEM = "#d7ff2e", "#9db4c8"      # com e sem limite de perda calculado
 
 CSS = """
 .jogo{margin-top:26px;border-radius:16px;border:1px solid rgba(34,229,255,.30);padding:24px 30px;display:flex;align-items:center;
@@ -48,11 +47,11 @@ CSS = """
 .fora.volta{color:#ffb52e}
 .ver{margin-top:16px;border-radius:14px;border:1px solid var(--c);padding:20px 26px;display:flex;align-items:center;gap:26px;
   background:rgba(9,21,34,.9);box-shadow:inset 0 0 26px rgba(34,229,255,.04)}
-.ver .r{font-family:'Orbitron';font-weight:900;font-size:27px;line-height:1.15;color:var(--c);width:265px;flex:none}
-.ver .n{flex:1;white-space:nowrap}
+.ver .r{flex:1;display:flex;align-items:center;gap:20px;font-weight:700;font-size:25px;line-height:1.15;color:#fff}
+.ver .r b{font-family:'Orbitron';font-weight:900;font-size:50px;line-height:1;color:var(--c);white-space:nowrap}
+.ver .n{flex:none;white-space:nowrap;padding-left:26px;border-left:1px solid rgba(255,255,255,.12)}
 .ver .n small{display:block;font-weight:700;font-size:13px;letter-spacing:.12em;color:#8aa0b4;text-transform:uppercase}
 .ver .n b{display:block;font-weight:700;font-size:32px;line-height:1.1;margin-top:3px}
-.ver .n b.c{color:var(--c)}
 """
 
 
@@ -80,19 +79,18 @@ def _lado(j, k, nome):
 
 
 def _bloco(j, com_liga=False):
-    """Um jogo: equipas e hora, aviso (se não há onze oficial), os dois marcadores e o veredito."""
+    """Um jogo: equipas e hora, aviso (se não há onze oficial), os dois marcadores e a perda total abaixo da qual vale a pena apostar."""
     ce, fe = j["equipas"]
-    v = j["veredito"]
-    num = lambda rot, val, c="": f'<div class="n"><small>{rot}</small><b class="{c}">{val}</b></div>'
-    ev = "—" if j["ev"] is None else (("+" if j["ev"] >= 0 else "−") + nr(abs(j["ev"])) + " €")
+    lim = j["limite"]
+    num = lambda rot, val: f'<div class="n"><small>{rot}</small><b>{val}</b></div>'
+    regra = f"<span>APOSTA SE A PERDA TOTAL<br>FOR INFERIOR A</span><b>{pc(lim)}</b>" if lim is not None else "<span>SEM CÁLCULO DO LIMITE DE PERDA</span>"
     perc = lambda x: "—" if x is None else pc(x)
     liga = f'<div class="lg">{html.escape(j["liga"])}{" · onze por confirmar" if j.get("aviso") else " · onze oficial"}</div>' if com_liga else ""
     return f"""{liga}{"" if not j.get("aviso") else f'<div class="aviso">{html.escape(j["aviso"])}</div>'}
 <div class="jogo">{_lado(j, "c", ce["nome"])}<div class="meio"><div class="h">{html.escape(j["hora"])}</div><div class="v">vs</div></div>
 {_lado(j, "f", fe["nome"])}</div>
 <div class="duas">{_equipa(ce)}{_equipa(fe)}</div>
-<div class="ver" style="--c:{CORES[v]}"><div class="r">{TEXTOS[v]}</div>{num("Paga a dobrar", perc(j["p"]))}{num("Perda", perc(j["perda"]))}
-{num("Perda máxima", perc(j["maximo"]))}{num("Por 100 €", ev, "c")}</div>"""
+<div class="ver" style="--c:{COR_SEM if lim is None else COR_LIMITE}"><div class="r">{regra}</div>{num("Paga a dobrar", perc(j["p"]))}{num("Perda na lista", perc(j["perda"]))}</div>"""
 
 
 def pagina_html(js):
@@ -114,7 +112,7 @@ def pagina_html(js):
 <div class="sub">{html.escape(sub)}</div></div>
 <div class="badge"{"" if ok else ' style="border-color:#ffb020"'}><span style="color:{"#d7ff2e" if ok else "#ffb020"}">{badge}</span></div></div>
 {corpo}
-<div class="rodape"><div>Paga a dobrar = o marcador faz o 1.º golo e a equipa dele não ganha · confirma as odds antes de apostar</div>
+<div class="rodape"><div>Paga a dobrar = o marcador faz o 1.º golo e a equipa dele não ganha · perda na lista = com as odds que enviaste</div>
 <b>+18 · Aposta com responsabilidade</b></div></div>
 <script>window.addEventListener('load',function(){{document.documentElement.setAttribute('data-h',Math.ceil(document.body.getBoundingClientRect().height));}});</script>
 </body></html>"""
@@ -150,14 +148,14 @@ if __name__ == "__main__":
     if "--demo" not in sys.argv:
         raise SystemExit(__doc__)
     t = lambda n, p: {"nome": n, "prob": p}
-    demo = {"dia": datetime(2026, 12, 26), "hora": "17:30", "liga": "Premier League", "p": .105, "perda": .0736, "maximo": .095, "ev": 2.36,
-            "veredito": "sim", "equipas": [
+    demo = {"dia": datetime(2026, 12, 26), "hora": "17:30", "liga": "Premier League", "p": .105, "perda": .0736, "limite": .095,
+            "equipas": [
                 {"nome": "Nott'm Forest", "titulares": [t("Igor Jesus", .141), t("Morgan Gibbs-White", .095)],
                  "nao_titular": ["Chris Wood (fora da convocatória)"]},
                 {"nome": "Liverpool", "titulares": [t("Alexander Isak", .213), t("Dominik Szoboszlai", .118)], "nao_titular": []}]}
     open("demo_1gv.png", "wb").write(gerar(demo))
     print("demo_1gv.png")
-    outro = dict(demo, hora="17:30", p=.081, perda=.0765, maximo=.075, ev=-0.3, veredito="quase", equipas=[
+    outro = dict(demo, hora="17:30", p=.081, perda=.0765, limite=.074, equipas=[
         {"nome": "Hull", "titulares": [t("Oli McBurnie", .071)], "nao_titular": []},
         {"nome": "Arsenal", "titulares": [t("Viktor Gyökeres", .22), t("Bukayo Saka", .12)], "nao_titular": []}])
     for n, png in enumerate(gerar_varios([demo, outro, dict(outro, aviso="O onze ainda não apareceu na ESPN. Confirma o onze à mão antes de apostar.")]), 1):
