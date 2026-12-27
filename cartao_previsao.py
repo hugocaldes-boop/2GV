@@ -46,7 +46,7 @@ h1{margin-top:20px}
 def _equipa(j, k, e):
     m = e["titulares"][0] if e["titulares"] else None
     a = e["titulares"][1] if len(e["titulares"]) > 1 else None
-    alt = f'<small>Alternativa: {html.escape(a["nome"])}{" (em dúvida)" if a.get("em_duvida") else ""}</small>' if a else ""
+    alt = f'<small>Alt. {html.escape(a["nome"])}{" ?" if a.get("em_duvida") else ""}</small>' if a else ""
     alt_p = f'<small>{pc(a["prob"])}</small>' if a and a["prob"] else ""
     return (f'<div class="eql">{base._emblema(j, k, e["nome"])}<div class="t">{html.escape(e["nome"])}</div>'
             f'<div class="m">{html.escape(m["nome"]) if m else "sem dados"}{alt}</div><div class="p">{pc(m["prob"]) if m and m["prob"] else "—"}{alt_p}</div></div>')
@@ -80,7 +80,7 @@ def pagina_html(js, total, pag, n_pag):
 {"".join(_linha(j) for j in js)}
 {_ausencias_html(js)}
 <div class="nota">Não apostes só com esta previsão: espera pelo alerta com os marcadores definitivos.</div>
-<div class="rodape"><div>Paga a dobrar = o marcador faz o 1.º golo e a equipa dele não ganha · perda lista = com as odds que enviaste</div>
+<div class="rodape"><div>Paga a dobrar = o marcador faz o 1.º golo e a equipa dele não ganha · perda lista = com as odds que enviaste · Alt. = alternativa (? = em dúvida)</div>
 <b>+18 · Aposta com responsabilidade</b></div></div>
 <script>window.addEventListener('load',function(){{document.documentElement.setAttribute('data-h',Math.ceil(document.body.getBoundingClientRect().height));}});</script>
 </body></html>"""
