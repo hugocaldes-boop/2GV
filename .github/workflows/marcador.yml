@@ -28,7 +28,20 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          cat > /tmp/t.py <<'X'
+          import requests,re
+          g=lambda u:requests.get(u,headers={"User-Agent":"Mozilla/5.0"},timeout=15).text
+          h=g("https://www.sportsgambler.com/injuries/football/")
+          print("RES links",sorted(set(re.findall(r'/injuries/football/([\w-]+)/',h))))
+          h=g("https://www.sportsgambler.com/injuries/football/portugal-primeira-liga/")
+          i=h.find("Awaiting");i=h.lower().find("santa clara",h.find("</h1>"))
+          h2=" ".join(h[max(0,i-1200):i+3500].split())
+          for k in range(0,len(h2),700): print("RES raw",h2[k:k+700])
+          t=re.sub(r"(?s)<(script|style).*?</\\1>|<[^>]+>","~",h);t=re.sub(r"(~\s*)+"," ~ ",t);i=t.lower().find("santa clara",t.find("Injury News")+1500)
+          for k in range(0,4200,700): print("RES txt",t[i+k:i+k+700].replace("\n"," "))
+          X
+          python /tmp/t.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
