@@ -79,11 +79,11 @@ def _lado(j, k, nome):
 
 
 def _bloco(j, com_liga=False):
-    """Um jogo: equipas e hora, aviso (se não há onze oficial), os dois marcadores e a perda total abaixo da qual vale a pena apostar."""
+    """Um jogo: equipas e hora, aviso (se não há onze oficial), os dois marcadores e a perda inicial abaixo da qual vale a pena apostar."""
     ce, fe = j["equipas"]
     lim = j["limite"]
     num = lambda rot, val: f'<div class="n"><small>{rot}</small><b>{val}</b></div>'
-    regra = f"<span>APOSTA SE A PERDA TOTAL<br>FOR INFERIOR A</span><b>{pc(lim)}</b>" if lim is not None else "<span>SEM CÁLCULO DO LIMITE DE PERDA</span>"
+    regra = f"<span>APOSTA SE A PERDA INICIAL<br>FOR INFERIOR A</span><b>{pc(lim)}</b>" if lim is not None else "<span>SEM CÁLCULO DO LIMITE DE PERDA</span>"
     perc = lambda x: "—" if x is None else pc(x)
     liga = f'<div class="lg">{html.escape(j["liga"])}{" · onze por confirmar" if j.get("aviso") else " · onze oficial"}</div>' if com_liga else ""
     return f"""{liga}{"" if not j.get("aviso") else f'<div class="aviso">{html.escape(j["aviso"])}</div>'}

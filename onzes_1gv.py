@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Alerta de 1GV com os onzes oficiais: quando sai o onze de um jogo de jogos_1gv.csv, envia para o Telegram uma imagem
-(cartao_1gv.py; se falhar, texto) com o marcador a escolher em cada equipa (só titulares), a probabilidade de pagar a dobrar e a perda total abaixo da qual vale a pena apostar.
+(cartao_1gv.py; se falhar, texto) com o marcador a escolher em cada equipa (só titulares), a probabilidade de pagar a dobrar e a perda inicial abaixo da qual vale a pena apostar.
 
 O GitHub atrasa as tarefas agendadas (costumam correr de hora a hora, mas chegam a falhar várias horas). Por isso, cada execução que encontre
 um jogo a começar nos próximos JANELA_MIN minutos fica à espera e vê de INTERVALO_S em INTERVALO_S segundos se o onze já saiu.
@@ -113,7 +113,7 @@ def analisar(r, reg):
 
 
 def contas(r, a):
-    """P(pagar a dobrar), perda com as odds da lista e limite: a aposta só dá lucro esperado se a perda total for inferior a ele."""
+    """P(pagar a dobrar), perda com as odds da lista e limite: a aposta só dá lucro esperado se a perda inicial for inferior a ele."""
     L = None if pd.isna(r.perda) else float(r.perda)
     c = {"p": None, "perda": L, "limite": None}
     if a["lam"] is None or not all(e["titulares"] for e in a["equipas"]):
@@ -127,7 +127,7 @@ def regra(c):
     if c["limite"] is None:
         return "Não consigo calcular o limite de perda."
     lista = f" · perda com as odds da lista: {pc(c['perda'])}" if c["perda"] is not None else ""
-    return f"👉 Aposta se a perda total for inferior a {pc(c['limite'])}\nPaga a dobrar: {pc(c['p'])}{lista}"
+    return f"👉 Aposta se a perda inicial for inferior a {pc(c['limite'])}\nPaga a dobrar: {pc(c['p'])}{lista}"
 
 
 def mensagem(r, a):
@@ -205,7 +205,7 @@ def enviar_album(pngs, legenda):
 def legenda_curta(r, a):
     nomes = " / ".join(e["titulares"][0]["nome"] if e["titulares"] else "sem dados" for e in a["equipas"]) if a else "sem marcadores"
     lim = contas(r, a)["limite"] if a else None
-    return f"{'⚠️' if lim is None else '⚽'} {r.casa} vs {r.fora}: {nomes}" + (f" · perda inferior a {pc(lim)}" if lim is not None else "")
+    return f"{'⚠️' if lim is None else '⚽'} {r.casa} vs {r.fora}: {nomes}" + (f" · perda inicial inferior a {pc(lim)}" if lim is not None else "")
 
 
 def enviar_grupo(lote):
@@ -217,7 +217,7 @@ def enviar_grupo(lote):
     topo = f"⚽ 1GV · {len(lote)} jogos às {hora}"
     if any(d and d.get("aviso") for _, _, _, d, _, _ in lote) or any(not d for _, _, _, d, _, _ in lote):
         topo += "\n⚠️ Há jogos sem onze oficial: confirma à mão."
-    legenda = topo + "\n" + "\n".join(legenda_curta(r, d) for r, _, _, d, _, _ in lote) + "\n👉 Aposta só se a perda total for inferior ao valor de cada jogo."
+    legenda = topo + "\n" + "\n".join(legenda_curta(r, d) for r, _, _, d, _, _ in lote) + "\n👉 Aposta só se a perda inicial for inferior ao valor de cada jogo."
     pngs = imagens_grupo(lote)
     sem_imagem = [t for r, _, _, d, t, _ in lote if not d]          # jogos sem dados nenhuns: vão no texto
     if pngs:
