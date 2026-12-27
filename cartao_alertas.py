@@ -282,6 +282,8 @@ h1{font-family:'Orbitron';font-weight:900;font-size:68px;line-height:1.02;letter
 .rodape>div{flex:1;min-width:0}
 .rodape b{color:#fff;font-weight:700;white-space:nowrap}
 .vazio{height:204px}
+.card.perto{border-color:rgba(255,196,46,.55)}.card.perto .t b{color:#ffc42e;text-shadow:0 0 14px rgba(255,196,46,.5)}
+.card.perto .bar i{background:#ffc42e;box-shadow:none}.liga u{text-decoration:none;color:#ffc42e;margin-left:10px}
 """.replace("__LARGURA__", str(LARGURA))
 
 
@@ -319,17 +321,20 @@ def _cartao(j):
     st = bool(j.get("estrela"))
     estrela = f"<i>{_estrela_svg()}</i>" if st else ""
     aviso = '<em>⚠</em>' if j.get("aviso") else ""
-    pbar = max(4, min(100, 100 * j["prob"] / 0.10))
+    folha = j.get("folha")
+    aviso += "<u>· rés-vés</u>" if j.get("perto") else ""
+    pbar = max(4, min(100, 100 * j["prob"] / (0.40 if folha else 0.10)))
+    col = ("Pelas odds", pc(j["p_odds"]) if j.get("p_odds") else "—") if folha else ("Odd justa", nr(1 / j["prob"]))
     mc, mf = (j.get("mais2_c"), j.get("mais2_f"))
     if mc is None:
         mc, mf = mais2(j["lam_c"], j["lam_f"])
-    return f"""<div class="card{' st' if st else ''}">
+    return f"""<div class="card{' st' if st else ' perto' if j.get('perto') else ''}">
   <div class="l1"><div class="liga">{estrela}{html.escape(j['liga'])}{aviso}</div><div class="hora">{html.escape(str(j.get('hora', '')))}</div></div>
   <div class="l2"><div class="eq">{_emblema(j, 'c', j['casa'])}{_nome(j['casa'])}</div><div class="vs">vs</div>
     <div class="eq dir">{_emblema(j, 'f', j['fora'])}{_nome(j['fora'])}</div></div>
   <div class="l3">
     <div class="gv"><div class="t"><small>2GV</small><b>{pc(j['prob'])}</b></div><div class="bar"><i style="width:{pbar:.0f}%"></i></div></div>
-    <div class="col a"><small>Odd justa</small><b>{nr(1 / j['prob'])}</b></div>
+    <div class="col a"><small>{col[0]}</small><b>{col[1]}</b></div>
     <div class="col b"><small>BTTS</small><b>{pc(j['btts'])}</b></div>
     <div class="col c"><small>Golos esp.</small><b>{nr(j['lam_c'])} – {nr(j['lam_f'])}</b></div>
   </div>
@@ -405,6 +410,11 @@ def gerar_paginas(jogos, dia, subtitulo, lim_estrela, rodape=None, com_espn=True
     if com_espn:
         juntar_espn(jogos)
     rodape = rodape or "2GV = equipa a +2 que acaba por empatar ou perder · 0→+2 = prob. de chegar a +2 · H2H = últimos 2 jogos"
+    if any(j.get("folha") for j in jogos):
+        rodape = ("2GV = prob. de resultados como 2-2, 3-2 ou 4-2, igual à folha · Pelas odds = prob. de uma equipa a +2 não ganhar "
+                  "· 0→+2 = prob. de chegar a +2")
+        if any(j.get("so_odds") for j in jogos):
+            rodape += " · taças e Europa: contas feitas só com as odds"
     if any(j.get("aviso") for j in jogos):
         rodape += " · ⚠ = amostra pequena"
     if any(j.get("espn") for j in jogos):

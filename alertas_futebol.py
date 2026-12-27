@@ -71,25 +71,28 @@ MIN_JOGOS = 10          # mínimo de jogos de cada equipa para analisar
 # como Holanda, Portugal, Bélgica, Escócia, Turquia, Grécia), analisa com os jogos que houver, desde que sejam pelo
 # menos MIN_JOGOS_MINIMO. O alerta assinala esses jogos com ⚠️. Põe 0 para desligar.
 MIN_JOGOS_MINIMO = 6
+PESO_RECENTES = 0.7     # como na folha: 70% para os últimos 5 jogos e 30% para os 5 anteriores
 FATOR_CASA = 0.05       # vantagem de casa (5%)
 
 # Equipas promovidas/despromovidas: se tiverem menos de MIN_JOGOS jogos na liga, completam-se os jogos
 # em falta (até JOGOS_AMOSTRA) com os da divisão vizinha, ajustados pela diferença de golos entre as duas ligas.
 # Equipas com histórico completo NÃO são afetadas. Põe False para desligar.
-COMPLETAR_COM_DIVISAO_VIZINHA = True
+COMPLETAR_COM_DIVISAO_VIZINHA = False      # a folha não completa: usa só os jogos da liga
 MIN_JOGOS_LIGA = 4      # mínimo de jogos na liga atual (nesse campo) para poder completar
 VIZINHAS = {"E0": ["E1"], "SP1": ["SP2"], "D1": ["D2"], "D2": ["D1"], "I1": ["I2"], "F1": ["F2"]}
 MAX_GOLOS = 10
 
 LIM_BTTS = 0.65         # BTTS >= 65%
 LIM_RAROS = 0.13        # eventos raros ("2GV") >= 13%
+LIM_BTTS_PERTO = 0.60   # "rés-vés": 2GV cumprido e BTTS entre este valor e LIM_BTTS; aparece no alerta, assinalado
 EXIGIR_AMBOS = True     # True = BTTS E raros; False = qualquer um dos dois
 # FILTRO PRINCIPAL (desde o backtest de 6066 jogos): "mercado" = probabilidade dos 9 resultados raros calculada
 # a partir das odds (Poisson puro com os golos esperados do mercado). Foi a única métrica com poder de separação
 # claro (AUC 0,57; top 10% = 22,6% de acertos contra 15,0% da base). "modelo" = critérios antigos (BTTS + raros).
 # "mercado_lider" = probabilidade, pelo mercado, de uma equipa chegar a +2 e NÃO acabar a ganhar (empata ou perde). É o único
 # caso que dá dinheiro: no 2GV antigo também contava o líder que se deixa empatar e ainda ganha (ex.: 6-5), que não paga nada extra.
-MODO_FILTRO = "mercado_lider"   # "mercado_lider" | "mercado_2gv" | "mercado" (9 raros pelo mercado) | "modelo" (critérios antigos)
+# "folha" = igual à folha "2gv previsao" do Google Sheets (New_Model): BTTS >= LIM_BTTS e 2GV (resultados raros) >= LIM_RAROS.
+MODO_FILTRO = "folha"   # "folha" | "mercado_lider" | "mercado_2gv" | "mercado" (9 raros pelo mercado) | "modelo" (critérios antigos)
 # Em 205 jogos (7 a 21/12/2026): média 3,8%, máximo 6,6%; >= 5% = 26 jogos; >= 5,5% = 12 jogos.
 # Um jogo só compensa se a perda inicial for menor que p / (1 + p): p = 5% -> 4,8%; p = 5,5% -> 5,2%; p = 6% -> 5,7%.
 # Se mudares estes dois limites, muda também LIM_FILTRO e LIM_ESTRELA em analise_semanal.py.
@@ -113,7 +116,7 @@ ENVIAR_SE_VAZIO = True  # envia mensagem mesmo sem jogos que cumpram os critéri
 # Formato do alerta no Telegram: "imagem" = cartões (cartao_alertas.py, 1 imagem por dia, 10 jogos cada); se a imagem falhar,
 # o robô envia o texto. "texto" = só texto. "ambos" = imagem e texto.
 FORMATO_ALERTA = "imagem"
-TOP_DIA = 5             # hoje mostra sempre os N jogos mais prováveis, mesmo abaixo do filtro (0 = só os que entram no filtro)
+TOP_DIA = 5             # só nos modos "mercado_lider" e "mercado_2gv": hoje mostra sempre os N mais prováveis (0 = só os do filtro)
 H2H_EPOCAS = 8          # épocas para trás ao procurar os últimos jogos entre as duas equipas (H2H)
 
 # Modo --auto. Regras (horas do Reino Unido = Lisboa):
@@ -372,6 +375,13 @@ def completar(hist, liga, equipa, em_casa, hoje, atuais):
     return atuais, None
 
 
+def media_golos(golos):
+    """Média de golos como na folha: 70% da média dos últimos 5 jogos + 30% da dos 5 anteriores. Com menos de 10 jogos,
+    a folha divide na mesma por 5 (os jogos em falta contam como 0 golos); fica igual para os números baterem certo."""
+    g = list(golos)[-JOGOS_AMOSTRA:]
+    return PESO_RECENTES * sum(g[-5:]) / 5 + (1 - PESO_RECENTES) * sum(g[:-5]) / 5
+
+
 def analisar(hist, casa, fora, hoje, normalizar=None, liga=None, odds=None):
     if normalizar is None:
         normalizar = NORMALIZAR
@@ -395,8 +405,8 @@ def analisar(hist, casa, fora, hoje, normalizar=None, liga=None, odds=None):
     h10, a10 = h.tail(JOGOS_AMOSTRA), a.tail(JOGOS_AMOSTRA)
     lam_c, lam_f = golos_esperados(
         hist.FTHG.mean(), hist.FTAG.mean(),
-        h10.FTHG.mean(), h10.FTAG.mean(),
-        a10.FTAG.mean(), a10.FTHG.mean(),
+        media_golos(h10.FTHG), media_golos(h10.FTAG),
+        media_golos(a10.FTAG), media_golos(a10.FTHG),
     )
     freq = freq_historica(hist)
     M, beta = matriz(lam_c, lam_f, freq, normalizar)
@@ -414,7 +424,7 @@ def analisar(hist, casa, fora, hoje, normalizar=None, liga=None, odds=None):
             "btts": btts, "raros": raros, "p2gv": prob_2gv(lam_c, lam_f),
             "p_lider": p_eventos(lam_c, lam_f)[1], "soma": M.sum(),
             "liga": (hist.FTHG.mean(), hist.FTAG.mean(), len(hist), hist.Date.min(), hist.Date.max()),
-            "equipas": (h10.FTHG.mean(), h10.FTAG.mean(), a10.FTAG.mean(), a10.FTHG.mean()),
+            "equipas": (media_golos(h10.FTHG), media_golos(h10.FTAG), media_golos(a10.FTAG), media_golos(a10.FTHG)),
             "h10": h10, "a10": a10, "notas": notas}
 
 
@@ -652,6 +662,11 @@ def cumpre(r):
     return (ok_b and ok_r) if EXIGIR_AMBOS else (ok_b or ok_r)
 
 
+def por_pouco(r):
+    """Rés-vés no modo "folha": cumpre o 2GV e o BTTS fica entre LIM_BTTS_PERTO e LIM_BTTS."""
+    return MODO_FILTRO == "folha" and r["raros"] >= LIM_RAROS and LIM_BTTS_PERTO <= r["btts"] < LIM_BTTS
+
+
 def odd(p):
     return 1 / p if p > 0 else float("inf")
 
@@ -816,12 +831,16 @@ def dados_cartao(liga, j, r, d, hoje):
     f = mk if mk else r
     campo, _, lim_estrela = metrica_filtro()
     espn = isinstance(j.get("odds_espn"), tuple)
+    folha = MODO_FILTRO == "folha"
+    if folha:
+        f = r
     extra = {"h2h_txt": "não disponível nesta competição"} if liga in TACAS_EUROPA else {
         "h2h": h2h_jogos(liga, j.HomeTeam, j.AwayTeam, hoje), "h2h_epocas": H2H_EPOCAS}
     return {"espn": espn, "liga": nome_liga(liga) + (" · ESPN" if espn else ""), "liga_cod": liga, "data": f"{d:%Y-%m-%d}" if d is not None else "",
             "hora": str(j.get("Time", "")), "casa": j.HomeTeam, "fora": j.AwayTeam,
-            "prob": f[campo], "btts": f["btts"], "lam_c": f["lam_c"], "lam_f": f["lam_f"],
-            "estrela": bool(mk and mk[campo] >= lim_estrela), "aviso": bool(r.get("notas")), **extra}
+            "prob": f["raros"] if folha else f[campo], "p_odds": mk["p_lider"] if mk else None, "folha": folha,
+            "perto": por_pouco(r), "so_odds": bool(r.get("so_mercado")), "btts": f["btts"], "lam_c": f["lam_c"], "lam_f": f["lam_f"],
+            "estrela": not folha and bool(mk and mk[campo] >= lim_estrela), "aviso": bool(r.get("notas")), **extra}
 
 
 def enviar_foto(png, legenda=""):
@@ -841,7 +860,9 @@ def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
     if outros:
         raise ValueError("há jogos sem data; envio em texto")
     _, lim, lim_estrela = metrica_filtro()
-    if MODO_FILTRO == "mercado_lider":
+    if MODO_FILTRO == "folha":
+        subtitulo = f"Modelo da folha · 2GV ≥ {LIM_RAROS * 100:g}% e BTTS ≥ {LIM_BTTS * 100:g}%"
+    elif MODO_FILTRO == "mercado_lider":
         subtitulo = f"Os mais prováveis primeiro · equipa a +2 que não ganha · ⭐ = {lim * 100:g}% ou mais".replace(".", ",")
     elif MODO_FILTRO == "mercado_2gv":
         subtitulo = f"Os mais prováveis primeiro · 2GV pelo mercado · ⭐ = {lim_estrela * 100:g}% ou mais".replace(".", ",")
@@ -855,6 +876,10 @@ def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
         n_f = sum(cumpre(r) for _, _, r in lista)
         legenda = (f"📅 {nome_dia(d, hoje)}: {'o mais provável' if len(lista) == 1 else f'os {len(lista)} mais prováveis'} "
                    f"de {pl(n_an)}, {n_f} com {lim * 100:g}% ou mais.")
+        if MODO_FILTRO == "folha":
+            n_p = len(lista) - n_f
+            legenda = (f"📅 {nome_dia(d, hoje)}: {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {n_f} no filtro"
+                       + (f" e {n_p} rés-vés" if n_p else "") + ".")
         for i, png in enumerate(paginas, 1):
             pronto.append((d, i, len(paginas), png, legenda if i == 1 else f"{legenda} ({i}/{len(paginas)})"))
     for d, i, n, png, legenda in pronto:
@@ -950,7 +975,7 @@ def main():
                 ignorados.append((j, "sem odds" if hist is None else motivo_ignorado(hist, j.HomeTeam, j.AwayTeam, hoje)))
                 continue
             registos.append(registo_jogo(liga, j, r, hoje))
-            if MODO_FILTRO != "modelo" and not r.get("mercado"):      # o filtro só usa as odds: sem elas, o jogo não foi avaliado
+            if MODO_FILTRO not in ("modelo", "folha") and not r.get("mercado"):      # o filtro só usa as odds: sem elas, o jogo não foi avaliado
                 ignorados.append((j, "ainda sem odds"))
                 continue
             analisados += 1
@@ -979,7 +1004,9 @@ def main():
     pl = lambda n: f"{n} jogo" if n == 1 else f"{n} jogos"
     no_ficheiro = fx.groupby(fx.Date.dt.normalize()).size()
     linhas = [f"⚽ Alertas {hoje:%d/%m/%Y} — {pl(analisados)} analisado{'' if analisados == 1 else 's'}, {len(alertas)} no filtro",
-              (f"Critério: equipa a +2 que não acaba a ganhar, pelo mercado ≥ {LIM_MERCADO_LIDER:.1%} (⭐ = ≥ {LIM_ESTRELA_LIDER:.1%})"
+              (f"Critério (folha): 2GV ≥ {LIM_RAROS:.0%} e BTTS ≥ {LIM_BTTS:.0%} (rés-vés: BTTS ≥ {LIM_BTTS_PERTO:.0%})"
+               if MODO_FILTRO == "folha" else
+               f"Critério: equipa a +2 que não acaba a ganhar, pelo mercado ≥ {LIM_MERCADO_LIDER:.1%} (⭐ = ≥ {LIM_ESTRELA_LIDER:.1%})"
                if MODO_FILTRO == "mercado_lider" else
                f"Critério: 2GV real pelo mercado ≥ {LIM_MERCADO_P2GV:.1%} (⭐ = ≥ {LIM_ESTRELA_P2GV:.0%})" if MODO_FILTRO == "mercado_2gv" else
                f"Critério: probabilidade de resultados raros pelo mercado ≥ {LIM_MERCADO_RAROS:.0%}"
@@ -991,7 +1018,7 @@ def main():
         fonte = " · odds ESPN" if isinstance(j.get("odds_espn"), tuple) else ""
         mk0 = r.get("mercado")
         campo, _, lim_estrela = metrica_filtro()
-        estrela = "⭐ " if mk0 and mk0[campo] >= lim_estrela else ""
+        estrela = "⭐ " if MODO_FILTRO != "folha" and mk0 and mk0[campo] >= lim_estrela else "🟡 Rés-vés · " if por_pouco(r) else ""
         bloco = (f"\n{estrela}{nome_liga(liga)}{fonte} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
                  f"BTTS {r['btts']:.1%} (odd {odd(r['btts']):.2f}) | "
                  f"Resultados raros {r['raros']:.1%} (odd {odd(r['raros']):.2f})")
@@ -1007,7 +1034,7 @@ def main():
         return bloco
 
     vazios, dias_alertas = [], []
-    prob = lambda x: (x[2].get("mercado") or {}).get(metrica_filtro()[0], 0)
+    prob = lambda x: x[2]["raros"] - por_pouco(x[2]) if MODO_FILTRO == "folha" else (x[2].get("mercado") or {}).get(metrica_filtro()[0], 0)
     ordem = lambda x: (-prob(x), str(x[1].get("Time", "")) or "99:99")       # do mais para o menos provável
     for k in range(DIAS_A_FRENTE + 1):
         d = hoje + pd.Timedelta(days=k)
@@ -1016,6 +1043,10 @@ def main():
         n_filtro = len(lista)
         if k == 0 and n_filtro < TOP_DIA and MODO_FILTRO in ("mercado_lider", "mercado_2gv"):
             lista = sorted([a_ for a_ in avaliados if a_[1].get("Date") == d], key=ordem)[:TOP_DIA]
+        n_perto = 0
+        if MODO_FILTRO == "folha":
+            perto = [a_ for a_ in avaliados if a_[1].get("Date") == d and por_pouco(a_[2])]
+            lista, n_perto = sorted(lista + perto, key=ordem), len(perto)
         titulo = f"\n📅 {nome_dia(d, hoje)}:"
         if n_fx == 0:
             linhas.append(f"{titulo} sem jogos nas competições seguidas.")
@@ -1025,7 +1056,8 @@ def main():
             linhas.append(f"{titulo} {pl(n_an)} analisado{'' if n_an == 1 else 's'}, nenhum entrou no filtro.")
         else:
             linhas.append(f"{titulo} {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {'1 entrou' if n_filtro == 1 else f'{n_filtro} entraram'} no filtro."
-                          + (f" Os {len(lista)} mais prováveis:" if len(lista) > n_filtro and len(lista) > 1 else ""))
+                          + (f" Os {len(lista)} mais prováveis:" if not n_perto and len(lista) > n_filtro and len(lista) > 1 else "")
+                          + (f" Rés-vés: {n_perto}." if n_perto else ""))
             linhas += [bloco_jogo(liga, j, r, d) for liga, j, r in lista]
         if lista:
             dias_alertas.append((d, lista, n_an))
