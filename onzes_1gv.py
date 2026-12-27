@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 
+import ausencias
 import marcador as mk
 from alertas_futebol import enviar_foto, enviar_telegram
 from analise_semanal import ev_jogo, ler_jogos_1gv, p_nao_ganha_se_abrir, pc
@@ -100,10 +101,11 @@ def analisar(r, reg):
     equipas = []
     for eq_id, nome, le, la in ((ids[0], r.casa, *(lam or (None, None))), (ids[1], r.fora, *((lam or (None, None))[::-1]))):
         lista = mk.quotas(mk.plantel(liga, eq_id))
-        titulares = [dict(p, prob=mk.prob_primeiro(le, la, p["quota"]) if lam else None) for p in lista if xi[eq_id].get(p["id"])]
+        lista = ausencias.com_regressos(liga, eq_id, [p for p in lista if xi[eq_id].get(p["id"])], pd.Timestamp(ev["data"]))
+        titulares = [dict(p, prob=mk.prob_primeiro(le, la, p["quota"]) if lam else None) for p in lista]
         antes = reg[reg.equipa == nome]
         fora = [x for x in antes.itertuples() if not xi[eq_id].get(str(x.id_jogador))]
-        equipas.append({"nome": nome, "le": le, "la": la, "titulares": titulares[:2],
+        equipas.append({"nome": nome, "le": le, "la": la, "titulares": titulares[:2], "regressos": any(p.get("regresso") for p in titulares),
                         "nao_titular": [f"{x.jogador} ({'no banco' if str(x.id_jogador) in xi[eq_id] else 'fora da convocatória'})"
                                         for x in fora]})
     return {"evento": ev["id"], "comp": comp, "ids": ids, "equipas": equipas, "lam": lam}
@@ -143,7 +145,7 @@ def mensagem(r, a):
             t.append("Sem dados suficientes dos titulares.")
             continue
         for i, p in enumerate(e["titulares"]):
-            t.append(f"{'⚽' if i == 0 else '   alternativa:'} {p['nome']}" + (f" — 1.º golo {pc(p['prob'])}" if p["prob"] else ""))
+            t.append(f"{'⚽' if i == 0 else '   alternativa:'} {p['nome']}" + (f" — 1.º golo {pc(p['prob'])}" if p["prob"] else "") + (f" · ⚠️ {p['regresso']}" if p.get("regresso") else ""))
     t.append("\n" + veredito(contas(r, a)))
     t.append("Confirma as odds e quem marca os penáltis antes de apostar.")
     return "\n".join(t)
@@ -267,7 +269,7 @@ def atualizar_registo(r, a):
             continue
         p = e["titulares"][0]
         deste = (R.data_jogo == r.data_jogo) & (R.casa == r.casa) & (R.fora == r.fora) & (R.equipa == e["nome"])
-        if deste.any() and not e["nao_titular"]:
+        if deste.any() and not e["nao_titular"] and not e["regressos"]:
             continue
         R = R[~deste]
         nova = {"data_jogo": r.data_jogo, "hora": r.hora, "liga": r.liga, "casa": r.casa, "fora": r.fora, "evento_espn": a["evento"],

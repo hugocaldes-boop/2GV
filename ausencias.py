@@ -22,6 +22,11 @@ LISTAS = {"por.1": "portugal-primeira-liga", "esp.1": "spain-la-liga", "ita.1": 
 NOMES_LISTA = {"FC Cologne": "FC Koln", "Amed SFK": "Amedspor"}      # nome na ESPN -> nome na lista
 CONVOCATORIAS = 2
 HIPOTESE_MINIMA = 50        # % de hipótese de jogar (Fantasy): abaixo disto sai da previsão; daqui para cima fica como dúvida
+# Regresso após paragem: quem ficou fora da convocatória PARAGEM ou mais jogos seguidos da liga vê a quota reduzida até voltar a ser
+# titular 2 vezes. O corte é uma estimativa (costuma sair mais cedo e falta-lhe ritmo), não foi medido: afinar com os resultados.
+PARAGEM = 3
+CORTE_REGRESSO = {0: 0.20, 1: 0.10}      # titularidades desde que voltou -> corte na quota
+JOGOS_REGRESSO = 12                      # jogos da liga para trás que se veem
 _CACHE = {}
 
 
@@ -117,7 +122,7 @@ def _lista(liga, equipa, jogadores, antes, conv):
     return out
 
 
-def _ultimos_jogos(liga, equipa_id, antes):
+def _ultimos_jogos(liga, equipa_id, antes, n=CONVOCATORIAS):
     js = mk.get_json(f"{mk.ESPN.format(liga=liga)}/teams/{equipa_id}/schedule", tentativas=2) or {}
     L = []
     for ev in js.get("events", []):
@@ -126,7 +131,7 @@ def _ultimos_jogos(liga, equipa_id, antes):
                 L.append((pd.Timestamp(ev["date"]), str(ev["id"])))
         except (KeyError, IndexError, TypeError, ValueError):
             continue
-    return sorted(L, reverse=True)[:CONVOCATORIAS]
+    return sorted(L, reverse=True)[:n]
 
 
 def _convocatorias(liga, equipa_id, jogadores, antes, com_expulsos=True):
@@ -149,6 +154,39 @@ def _convocatorias(liga, equipa_id, jogadores, antes, com_expulsos=True):
             elif j["id"] not in listas[0]:
                 out.setdefault(j["id"], ("duvida", "fora da última convocatória"))
     return out
+
+
+def regresso(id_, listas):
+    """listas: convocatórias {id: titular} do jogo mais recente para o mais antigo. (jogos seguidos fora em texto, titularidades desde
+    que voltou) se o jogador vier de uma paragem; None se não vier ou se já tiver voltado a ser titular 2 vezes."""
+    for i in range(len(listas) - PARAGEM + 1):
+        if all(id_ not in l for l in listas[i:i + PARAGEM]):
+            titular = sum(bool(l.get(id_)) for l in listas[:i])
+            fora = next((str(k) for k, l in enumerate(listas[i:]) if id_ in l), f"{len(listas) - i} ou mais")
+            return (fora, titular) if titular in CORTE_REGRESSO else None
+    return None
+
+
+def com_regressos(liga, equipa_id, jogadores, antes, quantos=4):
+    """Os jogadores (já por ordem de quota), com a quota reduzida para quem volta de paragem, e de novo por ordem.
+    Só vê os `quantos` primeiros. Nunca falha: sem dados devolve a lista como estava."""
+    from concurrent.futures import ThreadPoolExecutor
+    from marcadores_hoje import onze
+    try:
+        jogos = _ultimos_jogos(liga, equipa_id, antes, JOGOS_REGRESSO)
+        with ThreadPoolExecutor(4) as ex:
+            listas = [l for l in ex.map(lambda x: onze(liga, x[1]).get(str(equipa_id), {}), jogos) if len(l) >= 14]
+        out = []
+        for k, p in enumerate(jogadores):
+            r = regresso(p["id"], listas) if k < quantos else None
+            if r:
+                fora, corte = r[0], CORTE_REGRESSO[r[1]]
+                p = dict(p, quota=p["quota"] * (1 - corte), regresso=f"volta de paragem ({fora} jogos seguidos fora): -{corte:.0%}")
+            out.append(p)
+        return sorted(out, key=lambda x: -x["quota"])
+    except Exception as ex:
+        print(f"AVISO: não consegui ver os regressos de paragem ({type(ex).__name__}: {ex}).")
+        return jogadores
 
 
 def ausentes(liga, equipa_id, equipa, jogadores, antes):

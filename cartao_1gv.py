@@ -45,6 +45,7 @@ CSS = """
 .lg{margin-top:26px;font-family:'Orbitron';font-weight:700;font-size:17px;letter-spacing:.14em;color:#22e5ff;text-transform:uppercase}
 .lg+.jogo,.lg+.aviso{margin-top:12px}
 .fora{margin-top:13px;font-size:18px;font-weight:600;color:#ff8fa2}
+.fora.volta{color:#ffb52e}
 .ver{margin-top:16px;border-radius:14px;border:1px solid var(--c);padding:20px 26px;display:flex;align-items:center;gap:26px;
   background:rgba(9,21,34,.9);box-shadow:inset 0 0 26px rgba(34,229,255,.04)}
 .ver .r{font-family:'Orbitron';font-weight:900;font-size:27px;line-height:1.15;color:var(--c);width:265px;flex:none}
@@ -61,6 +62,7 @@ def _equipa(e):
         return (f'<div class="esq"><div class="et">{html.escape(e["nome"])}</div><div class="nome">Sem dados</div>'
                 f'<div class="alt">Não há números suficientes dos titulares.</div>{fora}</div>')
     p = e["titulares"][0]
+    volta = "".join(f'<div class="fora volta">⚠ {html.escape(x["nome"])} {html.escape(x["regresso"])}</div>' for x in e["titulares"] if x.get("regresso"))
     prob = lambda x: pc(x["prob"]) if x["prob"] else "—"
     barra = max(4, min(100, 100 * (p["prob"] or 0) / 0.30))
     alt = ""
@@ -69,7 +71,7 @@ def _equipa(e):
         alt = f'<div class="alt"><div><small>Alternativa</small>{html.escape(a["nome"])}</div><b>{prob(a)}</b></div>'
     return (f'<div class="esq"><div class="et">Marcador · {html.escape(e["nome"])}</div><div class="nome">{html.escape(p["nome"])}</div>'
             f'<div class="pr"><b>{prob(p)}</b><span>de fazer o 1.º golo do jogo</span></div>'
-            f'<div class="bar"><i style="width:{barra:.0f}%"></i></div>{alt}{fora}</div>')
+            f'<div class="bar"><i style="width:{barra:.0f}%"></i></div>{alt}{volta}{fora}</div>')
 
 
 def _lado(j, k, nome):

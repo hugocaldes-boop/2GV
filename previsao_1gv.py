@@ -42,10 +42,11 @@ def prever(r, reg):
             for i, nome, le, la in ((ev["casa_id"], r.casa, *lam), (ev["fora_id"], r.fora, *lam[::-1])):
                 todos = mk.quotas(mk.plantel(comp[1], i))
                 aus = ausencias.ausentes(comp[1], i, ev["casa"] if i == ev["casa_id"] else ev["fora"], todos, pd.Timestamp(ev["data"]))
-                q = [p for p in todos if aus.get(p["id"], ("",))[0] != "fora"][:1]
-                antes = todos[:todos.index(q[0])] if q else todos         # os que seriam escolhidos antes deste
+                podem = [p for p in todos if aus.get(p["id"], ("",))[0] != "fora"]
+                q = ausencias.com_regressos(comp[1], i, podem, pd.Timestamp(ev["data"]))[:1]
+                antes = [p for p in todos if p not in podem and (not q or p["quota"] > q[0]["quota"])]      # seriam escolhidos antes deste
                 retirados = [f"{p['nome']} ({aus[p['id']][1]})" for p in antes]
-                duvida = aus[q[0]["id"]][1] if q and q[0]["id"] in aus else ""
+                duvida = ", ".join(x for x in ((aus[q[0]["id"]][1] if q[0]["id"] in aus else ""), q[0].get("regresso", "")) if x) if q else ""
                 equipas.append({"nome": nome, "le": le, "la": la, "nao_titular": [], "retirados": retirados, "duvida": duvida,
                                 "titulares": [dict(p, prob=mk.prob_primeiro(le, la, p["quota"])) for p in q]})
             return {"lam": lam, "equipas": equipas, "comp": comp[0], "ids": (ev["casa_id"], ev["fora_id"])}
