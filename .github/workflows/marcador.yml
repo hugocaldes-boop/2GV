@@ -28,23 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/col.py <<'X'
-          import subprocess,base64,io,os,sys
-          subprocess.run([sys.executable,"-m","pip","install","-q","pillow"])
-          from PIL import Image
-          env={k:v for k,v in os.environ.items() if not k.startswith("TELEGRAM")}
-          r=subprocess.run([sys.executable,"resumo_mensal.py","--mes","2026-12"],capture_output=True,text=True,env=env)
-          for l in (r.stdout+r.stderr).splitlines()[-25:]: print("PRE",l)
-          p=Image.open("resumo_2026-12.png").convert("RGB");os.remove("resumo_2026-12.png");p.thumbnail((1121,2400))
-          b=io.BytesIO();p.save(b,"JPEG",quality=85);print("IMG64",base64.b64encode(b.getvalue()).decode())
-          import analise_semanal as an,resumo_mensal as m
-          T=m.jogos_2gv(an.ler_historico(),an.ler_gv(),.07)
-          for x in T[(T.dobro!=0)].itertuples(): print("PRE",x.data_jogo,x.casa,x.fora,x.resultado,x.dobro)
-          subprocess.run(["git","checkout","--","gv_real.csv"])
-
-          X
-          cp /tmp/col.py . && python -u col.py; rm -f col.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
