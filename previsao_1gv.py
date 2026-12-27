@@ -31,7 +31,7 @@ def ja_enviada(dia):
 
 
 def prever(r, reg):
-    """Os dados do cartão com o jogador de maior quota de cada equipa; sem contar com quem não deve jogar
+    """Os dados do cartão com o jogador de maior quota de cada equipa e a alternativa (o segundo); sem contar com quem não deve jogar
     (ausencias.py); sem ESPN, os marcadores do registo."""
     comp = oz.competicao(r.liga)
     try:
@@ -43,12 +43,12 @@ def prever(r, reg):
                 todos = mk.quotas(mk.plantel(comp[1], i))
                 aus = ausencias.ausentes(comp[1], i, ev["casa"] if i == ev["casa_id"] else ev["fora"], todos, pd.Timestamp(ev["data"]))
                 podem = [p for p in todos if aus.get(p["id"], ("",))[0] != "fora"]
-                q = ausencias.com_regressos(comp[1], i, podem, pd.Timestamp(ev["data"]))[:1]
+                q = ausencias.com_regressos(comp[1], i, podem, pd.Timestamp(ev["data"]))[:2]      # o marcador e a alternativa
                 antes = [p for p in todos if p not in podem and (not q or p["quota"] > q[0]["quota"])]      # seriam escolhidos antes deste
                 retirados = [f"{p['nome']} ({aus[p['id']][1]})" for p in antes]
                 duvida = ", ".join(x for x in ((aus[q[0]["id"]][1] if q[0]["id"] in aus else ""), q[0].get("regresso", "")) if x) if q else ""
                 equipas.append({"nome": nome, "le": le, "la": la, "nao_titular": [], "retirados": retirados, "duvida": duvida,
-                                "titulares": [dict(p, prob=mk.prob_primeiro(le, la, p["quota"])) for p in q]})
+                                "titulares": [dict(p, prob=mk.prob_primeiro(le, la, p["quota"]), em_duvida=p["id"] in aus) for p in q]})
             return {"lam": lam, "equipas": equipas, "comp": comp[0], "ids": (ev["casa_id"], ev["fora_id"])}
     except Exception as ex:
         print(f"AVISO: {r.casa}–{r.fora} sem dados da ESPN ({type(ex).__name__}: {ex}); uso o registo.")

@@ -14,13 +14,15 @@ CSS = """
   background:linear-gradient(180deg,rgba(17,36,55,.88),rgba(9,21,34,.9))}
 .linha .h{font-family:'Orbitron';font-weight:700;font-size:25px;color:#22e5ff;text-shadow:0 0 10px rgba(34,229,255,.5)}
 .eqs{min-width:0}
-.eql{display:grid;grid-template-columns:38px 176px 1fr auto;align-items:center;column-gap:12px;height:42px}
+.eql{display:grid;grid-template-columns:38px 176px 1fr auto;align-items:center;column-gap:12px;min-height:42px}
+.eql+.eql{margin-top:7px}
 h1{margin-top:20px}
 .eql img.esc{filter:drop-shadow(0 0 1.5px rgba(255,255,255,.75))}
 .eql .esc{width:36px;height:36px}.eql .esc.fb{font-size:10px}
 .eql .t{font-weight:700;font-size:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .eql .m{font-weight:600;font-size:21px;color:#c9d8e4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.eql .p{font-weight:700;font-size:21px;color:#22e5ff}
+.eql .p{font-weight:700;font-size:21px;color:#22e5ff;text-align:right}
+.eql small{display:block;font-weight:600;font-size:16.5px;line-height:1.2;color:#8aa0b4;overflow:hidden;text-overflow:ellipsis}
 .dob small,.cab2{font-weight:700;font-size:12.5px;letter-spacing:.12em;color:#8aa0b4;text-transform:uppercase}
 .dob b{display:block;font-weight:700;font-size:27px;line-height:1.1}
 .dob span{font-weight:500;font-size:16px;color:#9db4c8;white-space:nowrap}
@@ -43,8 +45,11 @@ h1{margin-top:20px}
 
 def _equipa(j, k, e):
     m = e["titulares"][0] if e["titulares"] else None
+    a = e["titulares"][1] if len(e["titulares"]) > 1 else None
+    alt = f'<small>Alternativa: {html.escape(a["nome"])}{" (em dúvida)" if a.get("em_duvida") else ""}</small>' if a else ""
+    alt_p = f'<small>{pc(a["prob"])}</small>' if a and a["prob"] else ""
     return (f'<div class="eql">{base._emblema(j, k, e["nome"])}<div class="t">{html.escape(e["nome"])}</div>'
-            f'<div class="m">{html.escape(m["nome"]) if m else "sem dados"}</div><div class="p">{pc(m["prob"]) if m and m["prob"] else "—"}</div></div>')
+            f'<div class="m">{html.escape(m["nome"]) if m else "sem dados"}{alt}</div><div class="p">{pc(m["prob"]) if m and m["prob"] else "—"}{alt_p}</div></div>')
 
 
 def _ausencias_html(js):
