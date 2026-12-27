@@ -282,12 +282,6 @@ h1{font-family:'Orbitron';font-weight:900;font-size:68px;line-height:1.02;letter
 .rodape>div{flex:1;min-width:0}
 .rodape b{color:#fff;font-weight:700;white-space:nowrap}
 .vazio{height:204px}
-.liga u{text-decoration:none;color:#c58bff;margin-left:8px;letter-spacing:0}
-.antigo{margin-top:18px;border:1px solid rgba(197,139,255,.45);border-radius:12px;background:rgba(197,139,255,.06);padding:13px 20px 15px}
-.antigo .r{font-weight:700;font-size:13.5px;letter-spacing:.13em;color:#c58bff;text-transform:uppercase}
-.antigo .js{display:grid;grid-template-columns:1fr 1fr;gap:5px 34px;margin-top:9px;font-size:18.5px;font-weight:600}
-.antigo .js div{display:flex;justify-content:space-between;gap:12px;white-space:nowrap;overflow:hidden}
-.antigo .js span{overflow:hidden;text-overflow:ellipsis}.antigo .js b{color:#9db4c8}
 """.replace("__LARGURA__", str(LARGURA))
 
 
@@ -324,7 +318,7 @@ def _h2h_txt(j):
 def _cartao(j):
     st = bool(j.get("estrela"))
     estrela = f"<i>{_estrela_svg()}</i>" if st else ""
-    aviso = ('<em>⚠</em>' if j.get("aviso") else "") + ("<u>◆</u>" if j.get("antigo") else "")
+    aviso = '<em>⚠</em>' if j.get("aviso") else ""
     pbar = max(4, min(100, 100 * j["prob"] / 0.10))
     mc, mf = (j.get("mais2_c"), j.get("mais2_f"))
     if mc is None:
@@ -346,16 +340,7 @@ def _cartao(j):
 </div>"""
 
 
-def _antigo_html(jogos):
-    """Jogos fora do filtro que o modelo antigo escolhia, com a probabilidade pelas odds."""
-    if not jogos:
-        return ""
-    itens = "".join(f'<div><span>{html.escape(str(j["hora"]))} · {html.escape(j["casa"])} – {html.escape(j["fora"])}</span><b>{pc(j["prob"])}</b></div>'
-                    for j in jogos)
-    return f'<div class="antigo"><div class="r">◆ Só no modelo antigo · fora do filtro, para comparar</div><div class="js">{itens}</div></div>'
-
-
-def _pagina_html(jogos, dia_txt, total, pag, n_pag, subtitulo, lim_estrela, rodape, so_antigo=()):
+def _pagina_html(jogos, dia_txt, total, pag, n_pag, subtitulo, lim_estrela, rodape):
     estrelas = sorted([j for j in jogos if j.get("estrela")], key=lambda j: -j["prob"])[:3] if pag == 1 else []
     faixa = ""
     if estrelas:
@@ -372,7 +357,6 @@ def _pagina_html(jogos, dia_txt, total, pag, n_pag, subtitulo, lim_estrela, roda
 <div class="badge"><b>{marca}</b><span>{'JOGO' if total == 1 else 'JOGOS'}{pag_txt}</span></div></div>
 {faixa}
 <div class="grelha">{cartoes}</div>
-{_antigo_html(so_antigo)}
 <div class="rodape"><div>{html.escape(rodape)}</div><b>+18 · Aposta com responsabilidade</b></div>
 </div>
 <script>window.addEventListener('load',function(){{document.documentElement.setAttribute('data-h',Math.ceil(document.body.getBoundingClientRect().height));}});</script>
@@ -416,22 +400,19 @@ def dia_texto(d):
     return f"{DIAS_SEMANA[d.weekday()]} · {d:%d.%m.%Y}"
 
 
-def gerar_paginas(jogos, dia, subtitulo, lim_estrela, rodape=None, com_espn=True, so_antigo=()):
+def gerar_paginas(jogos, dia, subtitulo, lim_estrela, rodape=None, com_espn=True):
     """jogos: lista de dicionários (ver _cartao). Devolve a lista de PNG (bytes), 10 jogos por imagem."""
     if com_espn:
         juntar_espn(jogos)
     rodape = rodape or "2GV = equipa a +2 que acaba por empatar ou perder · 0→+2 = prob. de chegar a +2 · H2H = últimos 2 jogos"
     if any(j.get("aviso") for j in jogos):
         rodape += " · ⚠ = amostra pequena"
-    if any(j.get("antigo") for j in jogos):
-        rodape += " · ◆ = o modelo antigo também escolhia"
     if any(j.get("espn") for j in jogos):
         rodape += " · ESPN = odds de uma só casa, vindas da ESPN"
     paginas = [jogos[i:i + JOGOS_POR_PAGINA] for i in range(0, len(jogos), JOGOS_POR_PAGINA)] or [[]]
     out = []
     for n, lote in enumerate(paginas, 1):
-        out.append(html_para_png(_pagina_html(lote, dia_texto(dia), len(jogos), n, len(paginas), subtitulo, lim_estrela, rodape,
-                                               so_antigo if n == len(paginas) else ())))
+        out.append(html_para_png(_pagina_html(lote, dia_texto(dia), len(jogos), n, len(paginas), subtitulo, lim_estrela, rodape)))
     return out
 
 
