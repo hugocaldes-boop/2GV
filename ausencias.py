@@ -23,9 +23,10 @@ NOMES_LISTA = {"FC Cologne": "FC Koln", "Amed SFK": "Amedspor"}      # nome na E
 CONVOCATORIAS = 2
 HIPOTESE_MINIMA = 50        # % de hipótese de jogar (Fantasy): abaixo disto sai da previsão; daqui para cima fica como dúvida
 # Regresso após paragem: quem ficou fora da convocatória PARAGEM ou mais jogos seguidos da liga vê a quota reduzida até voltar a ser
-# titular 2 vezes. O corte é uma estimativa (costuma sair mais cedo e falta-lhe ritmo), não foi medido: afinar com os resultados.
-PARAGEM = 3
-CORTE_REGRESSO = {0: 0.20, 1: 0.10}      # titularidades desde que voltou -> corte na quota
+# titular 2 vezes. Medido na Premier 2026/27 (médios e avançados): depois de 5+ jogos fora, 11 titularidades com uns 66 minutos em vez
+# de 80 e -7% de golos esperados; com 3+ jogos fora não há quebra. São poucos casos: rever o corte com mais dados.
+PARAGEM = 5
+CORTE_REGRESSO = {0: 0.10, 1: 0.10}      # titularidades desde que voltou -> corte na quota
 JOGOS_REGRESSO = 12                      # jogos da liga para trás que se veem
 _CACHE = {}
 
