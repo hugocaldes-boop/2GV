@@ -2,8 +2,13 @@ name: Alertas futebol
 
 on:
   schedule:
-    - cron: "*/5 7-18 * * *"    # de 5 em 5 minutos entre as 07:00 e as 18:59 UTC; o script decide se envia
-  workflow_dispatch:             # execução manual: envia sempre
+    - cron: "*/5 5-18 * * *"    # o GitHub atrasa; o script espera pelas 08:00 e decide se envia
+  workflow_dispatch:             # execução manual: envia sempre, a não ser com auto = true
+    inputs:
+      auto:
+        description: "Mesmas regras das execuções agendadas (espera pelas 08:00 e não repete)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write                # para guardar o estado e o histórico de jogos no repositório
@@ -15,15 +20,17 @@ concurrency:
 jobs:
   alertas:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # sempre a versão mais recente: uma execução em fila tem de ver o que já foi enviado
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr alertas
-        run: python alertas_futebol.py ${{ github.event_name == 'schedule' && '--auto' || '' }}
+        run: python alertas_futebol.py ${{ (github.event_name == 'schedule' || inputs.auto) && '--auto' || '' }}
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
