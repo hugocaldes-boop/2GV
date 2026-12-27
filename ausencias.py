@@ -19,6 +19,7 @@ URL_LISTA = "https://www.sportsgambler.com/injuries/football/{}/"
 LISTAS = {"por.1": "portugal-primeira-liga", "esp.1": "spain-la-liga", "ita.1": "italy-serie-a", "ger.1": "germany-bundesliga",
           "ger.2": "germany-2-bundesliga", "fra.1": "france-ligue-1", "ned.1": "netherlands-eredivisie", "tur.1": "turkey-super-lig",
           "bel.1": "belgium-first-division-a", "sco.1": "scottish-premiership", "eng.1": "england-premier-league", "eng.2": "england-championship"}
+NOMES_LISTA = {"FC Cologne": "FC Koln", "Amed SFK": "Amedspor"}      # nome na ESPN -> nome na lista
 CONVOCATORIAS = 2
 HIPOTESE_MINIMA = 50        # % de hipótese de jogar (Fantasy): abaixo disto sai da previsão; daqui para cima fica como dúvida
 _CACHE = {}
@@ -95,12 +96,14 @@ def _mesmo_nome(a, b):
     return bool(a and b) and (a <= b or b <= a or len(a & b) >= 2)
 
 
-def _lista(liga, equipa, jogadores, antes):
+def _lista(liga, equipa, jogadores, antes, conv):
+    """conv: o resultado das convocatórias. Quem está marcado com "?" mas foi à última convocatória fica só como dúvida."""
     L = _ler_lista(liga) if liga in LISTAS else None
     if not L:
         return None
-    nota, eq = max((mk.parecenca(e, equipa), e) for e in {x[0] for x in L})
-    if nota < 0.85:                         # equipa sem ninguém na lista
+    nota, eq = max((mk.parecenca(e, NOMES_LISTA.get(equipa, equipa)), e) for e in {x[0] for x in L})
+    if nota < 0.85:                         # equipa sem ninguém na lista (ou com outro nome: fica no registo do workflow)
+        print(f"AVISO: {equipa} não está na lista de lesionados de {liga}.")
         return {}
     out, dia = {}, f"{antes:%Y-%m-%d}"
     for e, nome, icone, info, volta in L:
@@ -109,7 +112,8 @@ def _lista(liga, equipa, jogadores, antes):
             continue
         castigo = re.search(r"yellow|red|suspen", info, re.I)
         data = f", volta a {volta[8:]}/{volta[5:7]}" if re.fullmatch(r"\d{4}-\d\d-\d\d", volta) else ""
-        out[c[0]["id"]] = ("fora", ("castigado" if castigo else "indisponível" if info in ("Other", "") else "lesão") + data)
+        duvida = not castigo and (volta == dia or (icone == "injury-questionmark" and conv is not None and c[0]["id"] not in conv))
+        out[c[0]["id"]] = ("duvida" if duvida else "fora", ("castigado" if castigo else "indisponível" if info in ("Other", "") else "lesão") + data)
     return out
 
 
@@ -153,11 +157,14 @@ def ausentes(liga, equipa_id, equipa, jogadores, antes):
         r = _fpl(equipa, jogadores) if liga == "eng.1" else None
         if r is not None:
             return r
+        conv = _convocatorias(liga, equipa_id, jogadores, antes, com_expulsos=False)
         try:
-            r = _lista(liga, equipa, jogadores, antes)
+            r = _lista(liga, equipa, jogadores, antes, conv)
         except Exception as ex:
             print(f"AVISO: não consegui ler a lista de lesionados de {liga} ({type(ex).__name__}); uso só as convocatórias.")
-        return {**(_convocatorias(liga, equipa_id, jogadores, antes, com_expulsos=r is None) or {}), **(r or {})}
+        if r is None:                       # sem lista: ao menos os expulsos no último jogo
+            conv = _convocatorias(liga, equipa_id, jogadores, antes)
+        return {**(conv or {}), **(r or {})}
     except Exception as ex:
         print(f"AVISO: não consegui ver as ausências de {equipa} ({type(ex).__name__}: {ex}).")
         return {}
