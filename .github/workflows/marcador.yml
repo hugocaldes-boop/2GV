@@ -28,22 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/t.py <<'X'
-          import requests,re
-          from concurrent.futures import ThreadPoolExecutor as P
-          from urllib.parse import urlsplit
-          U=["https://www.sportsgambler.com/injuries/football/","https://www.sportsgambler.com/injuries/football/portugal-primeira-liga/","https://www.sportsgambler.com/injuries/football/spain-la-liga/","https://api-fantasy.llt-services.com/api/v3/players?x-lang=en","https://www.rotowire.com/soccer/injury-report.php","https://www.rotowire.com/soccer/lineups.php","https://www.premierinjuries.com/injury-table.php","https://www.futbolfantasy.com/laliga/lesionados","https://www.fantacalcio.it/indisponibili-serie-a","https://www.ligainsider.de/bundesliga/verletzte-und-gesperrte-spieler/","https://www.maisfutebol.iol.pt/","https://www.ligaportugal.pt/","https://injuriesandsuspensions.com/","https://www.soccerway.com/","https://fbref.com/en/","https://v3.football.api-sports.io/injuries"]
-          def f(u):
-              try:
-                  r=requests.get(u,headers={"User-Agent":"Mozilla/5.0"},timeout=12);t=re.sub(r"(?s)<(script|style).*?</\\1>|<[^>]+>"," ",r.text);t=" ".join(t.split())
-                  p=urlsplit(u);rb=requests.get(f"{p.scheme}://{p.netloc}/robots.txt",timeout=8).text[:350].replace("\n"," | ")
-                  k=max(t.lower().find(w) for w in ("injur","lesion","suspen","verletz","infortun"))
-                  return f"RES {u} {r.status_code} len={len(t)} :: {t[max(0,k-100):k+350]} ## ROBOTS {rb}"
-              except Exception as e: return f"RES {u} {type(e).__name__}"
-          with P(8) as x: print("\n".join(x.map(f,U)))
-          X
-          python /tmp/t.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
