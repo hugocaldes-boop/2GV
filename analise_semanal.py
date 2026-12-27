@@ -50,6 +50,8 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 import pandas as pd
 
+from competicoes import SLUGS_TACAS
+
 PASTA = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, PASTA)
 
@@ -67,7 +69,7 @@ ODD_MIN_REAPOSTA = 1.30     # regra pessoal: não reaposta abaixo disto
 ESCALOES = [(0.0, 0.03), (0.03, 0.04), (0.04, 0.05), (0.05, 0.055), (0.055, 1.0)]
 MIN_EVENTOS_DECISAO = 8     # com menos 2GV reais do que isto, o relatório diz sempre "amostra pequena"
 LIGAS_ESPN = {"E0": "eng.1", "SP1": "esp.1", "D1": "ger.1", "D2": "ger.2", "I1": "ita.1", "F1": "fra.1",
-              "N1": "ned.1", "P1": "por.1", "B1": "bel.1", "SC0": "sco.1", "T1": "tur.1", "G1": "gre.1"}
+              "N1": "ned.1", "P1": "por.1", "B1": "bel.1", "SC0": "sco.1", "T1": "tur.1", "G1": "gre.1", **SLUGS_TACAS}
 PLANOS = [   # nome, fração do valor da posição a reapostar em cada estado ("+2", "+1" = vantagem de 1, "0" = empate)
     ("Sem reaposta", {}),
     ("100% no +1", {"+1": 1.0}),
@@ -245,10 +247,24 @@ def eventos_espn(slug, dia, cache):
                             "gc": _num(eq["home"].get("score", "")), "gf": _num(eq["away"].get("score", "")),
                             "terminado": bool(ev.get("status", {}).get("type", {}).get("completed")),
                             "golos": comp.get("details", [])})
+                if "AET" in ev["status"]["type"].get("name", "") or "PEN" in ev["status"]["type"].get("name", ""):
+                    so_90_minutos(out[-1])
             except (KeyError, IndexError, TypeError):
                 continue
     cache[chave] = out
     return out
+
+
+def so_90_minutos(ev):
+    """Jogo com prolongamento: deixa no evento só os golos e o resultado aos 90 minutos (é isso que conta nas apostas)."""
+    s = sequencia_de_evento(ev, ev["gc"], ev["gf"])
+    if s is None:                       # golos incompletos: não dá para saber o resultado aos 90
+        ev["terminado"], ev["gc"], ev["gf"] = False, None, None
+        return
+    minuto = lambda t: int(re.match(r"\d+", t).group())
+    lados = [l for m, l in s[1] if minuto(m) <= 90]
+    ev["golos"] = [d for d in ev["golos"] if d.get("scoringPlay") and minuto(_minuto_txt(d.get("clock"))) <= 90]
+    ev["gc"], ev["gf"] = lados.count("C"), lados.count("F")
 
 
 def ligar_evento(casa, fora, gc, gf, eventos):

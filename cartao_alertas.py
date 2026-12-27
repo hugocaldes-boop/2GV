@@ -24,11 +24,13 @@ from datetime import datetime, timedelta
 from difflib import SequenceMatcher
 from functools import lru_cache
 
+from competicoes import SLUGS_TACAS
+
 LARGURA = 1121                  # px (a imagem sai com o dobro, por causa do device-scale-factor)
 JOGOS_POR_PAGINA = 10
 ESCALA = 2
 LIGAS_ESPN = {"E0": "eng.1", "SP1": "esp.1", "D1": "ger.1", "D2": "ger.2", "I1": "ita.1", "F1": "fra.1",
-              "N1": "ned.1", "P1": "por.1", "B1": "bel.1", "SC0": "sco.1", "T1": "tur.1", "G1": "gre.1"}
+              "N1": "ned.1", "P1": "por.1", "B1": "bel.1", "SC0": "sco.1", "T1": "tur.1", "G1": "gre.1", **SLUGS_TACAS}
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/{liga}/scoreboard?dates={dia}"
 CABECALHOS = {"User-Agent": "Mozilla/5.0 (alertas-futebol; uso pessoal)"}
 DIAS_SEMANA = ["SEGUNDA", "TERÇA", "QUARTA", "QUINTA", "SEXTA", "SÁBADO", "DOMINGO"]
@@ -405,6 +407,8 @@ def gerar_paginas(jogos, dia, subtitulo, lim_estrela, rodape=None, com_espn=True
     rodape = rodape or "2GV = equipa a +2 que acaba por empatar ou perder · 0→+2 = prob. de chegar a +2 · H2H = últimos 2 jogos"
     if any(j.get("aviso") for j in jogos):
         rodape += " · ⚠ = amostra pequena"
+    if any(j.get("espn") for j in jogos):
+        rodape += " · ESPN = odds de uma só casa, vindas da ESPN"
     paginas = [jogos[i:i + JOGOS_POR_PAGINA] for i in range(0, len(jogos), JOGOS_POR_PAGINA)] or [[]]
     out = []
     for n, lote in enumerate(paginas, 1):

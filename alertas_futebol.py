@@ -43,13 +43,14 @@ import pandas as pd
 import requests
 from concurrent.futures import ThreadPoolExecutor
 
+import odds_espn
 from analise_semanal import p_eventos
+from competicoes import TACAS_EUROPA
 
 # ============================ CONFIGURAÇÃO ============================
-LIGAS = {   # primeiras divisões + 2. Bundesliga (as outras segundas divisões foram retiradas do filtro)
+LIGAS = {   # campeonatos seguidos nos alertas; as taças e as provas europeias estão em competicoes.py
     "E0": "Premier League", "SP1": "La Liga", "D1": "Bundesliga", "D2": "2. Bundesliga", "I1": "Serie A", "F1": "Ligue 1",
-    "N1": "Eredivisie", "P1": "Liga Portugal", "B1": "Liga Belga", "SC0": "Scottish Premiership",
-    "T1": "Süper Lig", "G1": "Super League Grécia",
+    "N1": "Eredivisie", "P1": "Liga Portugal", "T1": "Süper Lig",
 }
 # Divisões vizinhas: usadas SÓ para completar o histórico de equipas promovidas/despromovidas (não geram alertas)
 NOMES_DIVISOES = {"E1": "Championship", "E2": "League One", "SP2": "La Liga 2", "D1": "Bundesliga",
@@ -210,6 +211,8 @@ def carregar(liga, hoje):
 def nome_liga(liga):
     if liga in LIGAS_EXTRA:
         return LIGAS_EXTRA[liga]["nome"]
+    if liga in TACAS_EUROPA:
+        return TACAS_EUROPA[liga][1]
     if liga in COMPETICOES_EUROPEIAS:
         return COMPETICOES_EUROPEIAS[liga] + " (experimental)"
     return LIGAS[liga]
@@ -284,7 +287,8 @@ def _probs_1x2(lc, lf):
 
 def lambdas_mercado(j):
     """Golos esperados implícitos nas odds do fixtures.csv: o total vem do mais/menos 2,5 golos e a repartição
-    entre casa e fora do 1X2 (margem das casas removida). Devolve (lam_casa, lam_fora) ou None se faltarem odds."""
+    entre casa e fora do 1X2 (margem das casas removida). Se o site não tiver as odds, usa as da ESPN (coluna odds_espn).
+    Devolve (lam_casa, lam_fora) ou None se faltarem odds."""
     def num(*cols):
         for c in cols:
             try:
@@ -296,15 +300,26 @@ def lambdas_mercado(j):
         return None
     h, d, a = num("AvgH", "B365H"), num("AvgD", "B365D"), num("AvgA", "B365A")
     o, u = num("Avg>2.5", "B365>2.5"), num("Avg<2.5", "B365<2.5")
+    linha = 2.5
     if None in (h, d, a, o, u):
-        return None
+        e = j.get("odds_espn")
+        if not isinstance(e, tuple):
+            return None
+        h, d, a, linha, o, u = e
+        if linha * 2 % 1:                            # linhas asiáticas de quarto (2,25; 2,75) não dão uma probabilidade direta
+            return None
     z = 1 / h + 1 / d + 1 / a
     dif = (1 / h - 1 / a) / z                        # P(casa) - P(fora), sem margem
-    po = (1 / o) / (1 / o + 1 / u)                   # P(3 ou mais golos), sem margem
+    po = (1 / o) / (1 / o + 1 / u)                   # P(mais golos do que a linha), sem margem
+
+    def p_mais(t):                                   # numa linha inteira, o empate com a linha devolve a aposta
+        p = [exp(-t) * t ** k / factorial(k) for k in range(int(linha) + 1)]
+        menos, igual = (sum(p[:-1]), p[-1]) if linha == int(linha) else (sum(p), 0.0)
+        return (1 - menos - igual) / (1 - igual)
     lo, hi = 0.3, 9.0
-    for _ in range(60):                              # total T com P(Poisson(T) >= 3) = po
+    for _ in range(60):                              # total T com P(Poisson(T) > linha) = po
         mid = (lo + hi) / 2
-        if 1 - sum(exp(-mid) * mid ** k / factorial(k) for k in range(3)) < po:
+        if p_mais(mid) < po:
             lo = mid
         else:
             hi = mid
@@ -400,6 +415,18 @@ def analisar(hist, casa, fora, hoje, normalizar=None, liga=None, odds=None):
             "liga": (hist.FTHG.mean(), hist.FTAG.mean(), len(hist), hist.Date.min(), hist.Date.max()),
             "equipas": (h10.FTHG.mean(), h10.FTAG.mean(), a10.FTAG.mean(), a10.FTHG.mean()),
             "h10": h10, "a10": a10, "notas": notas}
+
+
+def analisar_so_mercado(odds):
+    """Análise só com as odds, para jogos sem histórico no site (taças, Europa, promovidos). O filtro só usa o mercado."""
+    lm = lambdas_mercado(odds)
+    if lm is None:
+        return None
+    P = np.outer(pmf(lm[0]), pmf(lm[1]))
+    btts, raros = metricas(P)
+    m = {"lam_c": lm[0], "lam_f": lm[1], "btts": btts, "raros": raros, "raros_p": float(raros),
+         "p2gv": prob_2gv(*lm), "p_lider": p_eventos(*lm)[1]}
+    return dict(m, mercado=m, notas=[], so_mercado=True)
 
 
 # ------------------- competições europeias (experimental) -------------------
@@ -548,8 +575,8 @@ def registo_jogo(liga, j, r, hoje):
     return {"data_jogo": f"{d:%Y-%m-%d}" if pd.notna(d) else "", "hora": j.get("Time", ""), "liga": liga,
             "casa": j.HomeTeam, "fora": j.AwayTeam, "analisado_em": f"{hoje:%Y-%m-%d}",
             "entrou_filtro": "S" if cumpre(r) else "N",
-            "btts": round(r["btts"], 4), "raros9": round(r["raros"], 4), "p2gv": round(r["p2gv"], 4),
-            "lam_c": round(r["lam_c"], 3), "lam_f": round(r["lam_f"], 3),
+            **{c: "" if r.get("so_mercado") else round(r[k], n) for c, k, n in       # números do modelo: só com histórico
+               (("btts", "btts", 4), ("raros9", "raros", 4), ("p2gv", "p2gv", 4), ("lam_c", "lam_c", 3), ("lam_f", "lam_f", 3))},
             "m_lam_c": f(mk.get("lam_c", ""), 3), "m_lam_f": f(mk.get("lam_f", ""), 3),
             "m_btts": f(mk.get("btts", ""), 4), "m_raros9": f(mk.get("raros_p", ""), 4), "m_p2gv": f(mk.get("p2gv", ""), 4),
             "aviso": " | ".join(r.get("notas", []))}
@@ -558,7 +585,21 @@ def registo_jogo(liga, j, r, hoje):
 def preencher_resultados(df, hoje):
     """Preenche o resultado final dos jogos já realizados (a partir dos ficheiros de resultados do site)."""
     pend = df[(df["resultado"] == "") & (df["data_jogo"] != "") & (df["data_jogo"] < f"{hoje:%Y-%m-%d}")]
+    def marcar(i, g1, g2):
+        df.at[i, "resultado"] = f"{g1}-{g2}"
+        df.at[i, "btts_ocorreu"] = "S" if g1 > 0 and g2 > 0 else "N"
+        df.at[i, "raros9_ocorreu"] = "S" if (g1, g2) in RAROS else "N"
+
     for liga in pend["liga"].unique():
+        if liga in TACAS_EUROPA:                     # resultados da ESPN, aos 90 minutos
+            from analise_semanal import eventos_espn
+            from marcador import ligar
+            cache = {}
+            for i, row in pend[pend["liga"] == liga].iterrows():
+                ev = ligar(row["casa"], row["fora"], eventos_espn(TACAS_EUROPA[liga][0], row["data_jogo"], cache))
+                if ev and ev["terminado"] and pd.notna(ev["gc"]) and pd.notna(ev["gf"]):
+                    marcar(i, int(ev["gc"]), int(ev["gf"]))
+            continue
         hist = carregar(liga, hoje)
         if hist is None:
             continue
@@ -566,10 +607,7 @@ def preencher_resultados(df, hoje):
             m_ = hist[(hist.HomeTeam == row["casa"]) & (hist.AwayTeam == row["fora"])
                       & (hist.Date == pd.Timestamp(row["data_jogo"]))]
             if len(m_):
-                g1, g2 = int(m_.FTHG.iloc[0]), int(m_.FTAG.iloc[0])
-                df.at[i, "resultado"] = f"{g1}-{g2}"
-                df.at[i, "btts_ocorreu"] = "S" if g1 > 0 and g2 > 0 else "N"
-                df.at[i, "raros9_ocorreu"] = "S" if (g1, g2) in RAROS else "N"
+                marcar(i, int(m_.FTHG.iloc[0]), int(m_.FTAG.iloc[0]))
     return df
 
 
@@ -776,11 +814,13 @@ def dados_cartao(liga, j, r, d, hoje):
     mk = r.get("mercado")
     f = mk if mk else r
     campo, _, lim_estrela = metrica_filtro()
-    return {"liga": nome_liga(liga), "liga_cod": liga, "data": f"{d:%Y-%m-%d}" if d is not None else "",
+    espn = isinstance(j.get("odds_espn"), tuple)
+    extra = {"h2h_txt": "não disponível nesta competição"} if liga in TACAS_EUROPA else {
+        "h2h": h2h_jogos(liga, j.HomeTeam, j.AwayTeam, hoje), "h2h_epocas": H2H_EPOCAS}
+    return {"espn": espn, "liga": nome_liga(liga) + (" · ESPN" if espn else ""), "liga_cod": liga, "data": f"{d:%Y-%m-%d}" if d is not None else "",
             "hora": str(j.get("Time", "")), "casa": j.HomeTeam, "fora": j.AwayTeam,
             "prob": f[campo], "btts": f["btts"], "lam_c": f["lam_c"], "lam_f": f["lam_f"],
-            "estrela": bool(mk and mk[campo] >= lim_estrela), "aviso": bool(r.get("notas")),
-            "h2h": h2h_jogos(liga, j.HomeTeam, j.AwayTeam, hoje), "h2h_epocas": H2H_EPOCAS}
+            "estrela": bool(mk and mk[campo] >= lim_estrela), "aviso": bool(r.get("notas")), **extra}
 
 
 def enviar_foto(png, legenda=""):
@@ -858,13 +898,21 @@ def main():
 
     fx = ler_csv(URL_FIXTURES)
     if fx is None:
-        raise SystemExit("ERRO: não consegui descarregar o fixtures.csv")
+        print("AVISO: não consegui descarregar o fixtures.csv; uso só os jogos e as odds da ESPN.")
+        fx = pd.DataFrame(columns=["Div", "Date", "Time", "HomeTeam", "AwayTeam"])
     fx["Date"] = pd.to_datetime(fx["Date"], dayfirst=True, errors="coerce")
     datas_fx = fx[fx.Div.isin(LIGAS)].Date.dropna()      # datas que o ficheiro de jogos contém
     if len(datas_fx):
         print(f"fixtures.csv: jogos de {datas_fx.min():%d/%m/%Y} a {datas_fx.max():%d/%m/%Y}")
     fx = fx[(fx.Date >= hoje) & (fx.Date <= hoje + pd.Timedelta(days=DIAS_A_FRENTE))]
     fx = fx[fx.Div.isin(LIGAS)]
+    n_site = len(fx)
+    try:
+        lista = odds_espn.jogos([*LIGAS, *TACAS_EUROPA], hoje, DIAS_A_FRENTE)
+        fx = odds_espn.juntar(fx, lista, lambda r: lambdas_mercado(r) is not None)
+        print(f"Jogos de hoje e amanhã: {n_site} do site, {len(fx) - n_site} só da ESPN.")
+    except Exception as e:          # sem ESPN, o alerta segue com os jogos do site
+        print(f"AVISO: não consegui ler os jogos da ESPN ({type(e).__name__}: {e}).")
 
     jogos_por_liga = {liga: fx[fx.Div == liga] for liga in fx.Div.unique()}
 
@@ -883,14 +931,19 @@ def main():
 
     alertas, analisados, por_dia, ignorados, registos = [], 0, {}, [], []
     for liga, jogos in jogos_por_liga.items():
-        hist = carregar(liga, hoje)
-        if hist is None:
-            print(f"AVISO: sem histórico para {liga}; jogos ignorados.")
-            continue
+        hist = None if liga in TACAS_EUROPA else carregar(liga, hoje)
+        if hist is None and liga not in TACAS_EUROPA:
+            print(f"AVISO: sem histórico para {liga}; uso só as odds.")
+        nomes = set() if hist is None else set(hist.HomeTeam) | set(hist.AwayTeam)
         for _, j in jogos.iterrows():
-            r = analisar(hist, j.HomeTeam, j.AwayTeam, hoje, liga=liga, odds=j)
+            if bool(j.get("so_espn", False)) and nomes:
+                c_, f_ = odds_espn.nome_no_site(j.HomeTeam, nomes), odds_espn.nome_no_site(j.AwayTeam, nomes)
+                if c_ != f_:
+                    j["HomeTeam"], j["AwayTeam"] = c_, f_
+            r = analisar(hist, j.HomeTeam, j.AwayTeam, hoje, liga=liga, odds=j) if hist is not None else None
+            r = r or analisar_so_mercado(j)
             if r is None:
-                ignorados.append((j, motivo_ignorado(hist, j.HomeTeam, j.AwayTeam, hoje)))
+                ignorados.append((j, "sem odds" if hist is None else motivo_ignorado(hist, j.HomeTeam, j.AwayTeam, hoje)))
                 continue
             analisados += 1
             registos.append(registo_jogo(liga, j, r, hoje))
@@ -927,10 +980,11 @@ def main():
 
     def bloco_jogo(liga, j, r, d):
         etiqueta = f"{nome_dia(d, hoje, curto=True)} " if d is not None else ""
+        fonte = " · odds ESPN" if isinstance(j.get("odds_espn"), tuple) else ""
         mk0 = r.get("mercado")
         campo, _, lim_estrela = metrica_filtro()
         estrela = "⭐ " if mk0 and mk0[campo] >= lim_estrela else ""
-        bloco = (f"\n{estrela}{nome_liga(liga)} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
+        bloco = (f"\n{estrela}{nome_liga(liga)}{fonte} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
                  f"BTTS {r['btts']:.1%} (odd {odd(r['btts']):.2f}) | "
                  f"Resultados raros {r['raros']:.1%} (odd {odd(r['raros']):.2f})")
         if r.get("p2gv"):
@@ -952,9 +1006,9 @@ def main():
         lista = sorted([a_ for a_ in alertas if a_[1].get("Date") == d], key=ordem)
         titulo = f"\n📅 {nome_dia(d, hoje)}:"
         if n_fx == 0:
-            linhas.append(f"{titulo} sem jogos no ficheiro do site (ainda não atualizado, ou sem jogos nas ligas seguidas).")
+            linhas.append(f"{titulo} sem jogos nas competições seguidas.")
         elif n_an == 0:
-            linhas.append(f"{titulo} {pl(n_fx)} no ficheiro, nenhum analisado (histórico insuficiente).")
+            linhas.append(f"{titulo} {pl(n_fx)}, nenhum analisado (ainda sem odds).")
         elif not lista:
             linhas.append(f"{titulo} {pl(n_an)} analisado{'' if n_an == 1 else 's'}, nenhum entrou no filtro.")
         else:
