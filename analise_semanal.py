@@ -63,6 +63,7 @@ FICH_MARCADOR = os.path.join(PASTA, "registo_marcador.csv")   # marcadores do 1.
 FICH_1GV = os.path.join(PASTA, "jogos_1gv.csv")   # jogos em que a casa tinha 1GV (indicados à mão)
 FICH_ESTADOS = os.path.join(PASTA, "registo_estados.csv")
 LIM_FILTRO = 0.05           # 'líder não acaba a ganhar' pelo mercado: o mesmo limiar do robô (LIM_MERCADO_LIDER em alertas_futebol.py)
+LIM_ANTIGO = (0.65, 0.13)   # modelo antigo: BTTS e resultados raros (LIM_BTTS e LIM_RAROS em alertas_futebol.py)
 LIM_ESTRELA = 0.055         # LIM_ESTRELA_LIDER em alertas_futebol.py
 PERDA_INICIAL = 0.07        # perda média ao apostar nos 3 resultados antes do jogo (muda com --perda)
 ODD_MIN_REAPOSTA = 1.30     # regra pessoal: não reaposta abaixo disto
@@ -661,6 +662,32 @@ def relatorio_escaparam(h, D, manuais, L, max_linhas=10):
     return out
 
 
+def relatorio_modelos(h, D, L):
+    """Filtro atual (odds) contra o modelo antigo (últimos jogos), nos mesmos jogos terminados."""
+    m = h[["data_jogo", "casa", "fora", "btts", "raros9"]].copy()
+    for c in ("btts", "raros9"):
+        m[c] = pd.to_numeric(m[c], errors="coerce")
+    F = D.dropna(subset=["p2", "y2"]).merge(m, on=["data_jogo", "casa", "fora"]).dropna(subset=["btts", "raros9"])
+    if not len(F):
+        return ["🆚 Filtro atual e modelo antigo: ainda sem jogos para comparar."]
+    atual = F.p2 >= LIM_FILTRO
+    antigo = (F.btts >= LIM_ANTIGO[0]) & (F.raros9 >= LIM_ANTIGO[1])
+    out = [f"🆚 Filtro atual contra modelo antigo ({len(F)} jogos terminados, 100 € por jogo, perda de {pc(L)}):"]
+    casos = []
+    for nome, sel in (("filtro atual", atual), ("modelo antigo", antigo), ("nos dois", atual & antigo), ("em nenhum", ~atual & ~antigo)):
+        n, k = int(sel.sum()), int(F.y2[sel].sum())
+        casos.append(k)
+        if not n:
+            out.append(f"  {nome}: 0 jogos")
+            continue
+        a, b = wilson(k, n)
+        out.append(f"  {nome}: {n} jogos, {k} a dobrar = {pc(k / n)} [{pc(a)}; {pc(b)}] · {100 * (k * (1 - L) - n * L):+.0f} €")
+    out.append(f"  Para não perder dinheiro, precisas de {pc(L / (1 - L))} a dobrar.")
+    if min(casos[:2]) < MIN_EVENTOS_DECISAO:
+        out.append(f"  🟡 amostra pequena: só comparo a sério com {MIN_EVENTOS_DECISAO}+ casos a dobrar em cada um.")
+    return out
+
+
 # ------------------------------ PARTE 3: 1GV com marcador ------------------------------
 def p_nao_ganha_se_abrir(lam_eq, lam_adv, nmax=20):
     """P(a equipa não ganha | foi ela a marcar o primeiro golo), com golos a ritmo constante (Poisson)."""
@@ -960,6 +987,7 @@ def main():
 
     resumo, detalhe = relatorio_calibracao(D, pend, L, hoje)
     escaparam = relatorio_escaparam(h, D, ler_escaparam(), L)
+    modelos = relatorio_modelos(h, D, L)
     um_gv = relatorio_1gv(dataset_1gv(h), ler_jogos_1gv(), L, hoje)
     campo = relatorio_campo(g)
     origem = a.estados or os.environ.get("REGISTO_ESTADOS_URL") or (FICH_ESTADOS if os.path.exists(FICH_ESTADOS) else None)
@@ -968,7 +996,7 @@ def main():
 
     sem_ligacao = [f"{r.data_jogo} {r.casa}–{r.fora} {r.resultado}: {motivo}" for r, motivo in falhas
                    if a.diagnostico or (r.gc >= 2 and r.gf >= 2)]
-    ecran = resumo + [""] + escaparam + [""] + um_gv + [""] + detalhe + ["", "─" * 60] + campo + ["", "─" * 60] + estados
+    ecran = resumo + [""] + escaparam + [""] + modelos + [""] + um_gv + [""] + detalhe + ["", "─" * 60] + campo + ["", "─" * 60] + estados
     if diverg:
         ecran += ["", "⚠️ Divergências entre a ESPN e o teu registo:"] + [f"  {x}" for x in diverg]
     if a.diagnostico or sem_ligacao:
@@ -977,7 +1005,7 @@ def main():
     if a.telegram:
         from alertas_futebol import enviar_telegram
         extra = (["", "⚠️ Divergências entre a ESPN e o teu registo:"] + diverg) if diverg else []
-        enviar_telegram("\n".join(resumo + [""] + escaparam + [""] + um_gv + [""] + campo + [""] + estados + extra))
+        enviar_telegram("\n".join(resumo + [""] + escaparam + [""] + modelos + [""] + um_gv + [""] + campo + [""] + estados + extra))
 
 
 if __name__ == "__main__":

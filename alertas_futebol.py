@@ -651,6 +651,12 @@ def cumpre(r):
     return (ok_b and ok_r) if EXIGIR_AMBOS else (ok_b or ok_r)
 
 
+def modelo_antigo(r):
+    """O jogo cumpria os critérios antigos (BTTS e resultados raros pelos últimos jogos)? Só para comparar com o filtro atual:
+    não altera o que entra no alerta. Sem histórico no site (taças, Europa) não há modelo."""
+    return not r.get("so_mercado") and r["btts"] >= LIM_BTTS and r["raros"] >= LIM_RAROS
+
+
 def odd(p):
     return 1 / p if p > 0 else float("inf")
 
@@ -820,7 +826,7 @@ def dados_cartao(liga, j, r, d, hoje):
     return {"espn": espn, "liga": nome_liga(liga) + (" · ESPN" if espn else ""), "liga_cod": liga, "data": f"{d:%Y-%m-%d}" if d is not None else "",
             "hora": str(j.get("Time", "")), "casa": j.HomeTeam, "fora": j.AwayTeam,
             "prob": f[campo], "btts": f["btts"], "lam_c": f["lam_c"], "lam_f": f["lam_f"],
-            "estrela": bool(mk and mk[campo] >= lim_estrela), "aviso": bool(r.get("notas")), **extra}
+            "estrela": bool(mk and mk[campo] >= lim_estrela), "aviso": bool(r.get("notas")), "antigo": modelo_antigo(r), **extra}
 
 
 def enviar_foto(png, legenda=""):
@@ -834,7 +840,7 @@ def enviar_foto(png, legenda=""):
     print("Imagem enviada para o Telegram.")
 
 
-def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
+def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar, so_antigo=None):
     """Uma imagem por dia (várias se houver mais de 10 jogos). Devolve True se tudo foi gerado e enviado/guardado."""
     import cartao_alertas
     if outros:
@@ -850,7 +856,10 @@ def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
     pronto = []
     for d, lista, n_an in dias_alertas:
         cartoes = [dados_cartao(liga, j, r, d, hoje) for liga, j, r in lista]
-        paginas = cartao_alertas.gerar_paginas(cartoes, d, subtitulo, lim_estrela)
+        campo = metrica_filtro()[0]
+        comparar = [{"casa": j.HomeTeam, "fora": j.AwayTeam, "hora": str(j.get("Time", "")), "prob": r["mercado"][campo]}
+                    for _, j, r in (so_antigo or {}).get(d, [])]
+        paginas = cartao_alertas.gerar_paginas(cartoes, d, subtitulo, lim_estrela, so_antigo=comparar)
         legenda = f"📅 {nome_dia(d, hoje)}: {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {len(lista)} no filtro."
         for i, png in enumerate(paginas, 1):
             pronto.append((d, i, len(paginas), png, legenda if i == 1 else f"{legenda} ({i}/{len(paginas)})"))
@@ -930,6 +939,7 @@ def main():
                 jogos_por_liga[cod] = sub
 
     alertas, analisados, por_dia, ignorados, registos = [], 0, {}, [], []
+    so_antigo = {}          # por dia: jogos fora do filtro que o modelo antigo escolhia
     for liga, jogos in jogos_por_liga.items():
         hist = None if liga in TACAS_EUROPA else carregar(liga, hoje)
         if hist is None and liga not in TACAS_EUROPA:
@@ -955,6 +965,8 @@ def main():
                 por_dia[d.normalize()] = por_dia.get(d.normalize(), 0) + 1
             if cumpre(r):
                 alertas.append((liga, j, r))
+            elif MODO_FILTRO != "modelo" and modelo_antigo(r) and pd.notna(d):
+                so_antigo.setdefault(d.normalize(), []).append((liga, j, r))
 
     # competições europeias (precisa da chave da API; se não existir, é ignorada)
     chave = os.environ.get("FOOTBALL_DATA_API_KEY")
@@ -986,7 +998,7 @@ def main():
         fonte = " · odds ESPN" if isinstance(j.get("odds_espn"), tuple) else ""
         mk0 = r.get("mercado")
         campo, _, lim_estrela = metrica_filtro()
-        estrela = "⭐ " if mk0 and mk0[campo] >= lim_estrela else ""
+        estrela = ("⭐ " if mk0 and mk0[campo] >= lim_estrela else "") + ("◆ " if modelo_antigo(r) else "")
         bloco = (f"\n{estrela}{nome_liga(liga)}{fonte} — {etiqueta}{j.get('Time', '')}\n{j.HomeTeam} vs {j.AwayTeam}\n"
                  f"BTTS {r['btts']:.1%} (odd {odd(r['btts']):.2f}) | "
                  f"Resultados raros {r['raros']:.1%} (odd {odd(r['raros']):.2f})")
@@ -1017,10 +1029,16 @@ def main():
         else:
             linhas.append(f"{titulo} {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {'1 entrou' if len(lista) == 1 else f'{len(lista)} entraram'} no filtro.")
             linhas += [bloco_jogo(liga, j, r, d) for liga, j, r in lista]
+        resumo_dia = linhas[-1]
+        antigos = sorted(so_antigo.get(d, []), key=ordem)
+        if antigos:
+            campo = metrica_filtro()[0]
+            linhas.append(f"◆ Só no modelo antigo (fora do filtro, para comparar): "
+                          + "; ".join(f"{j.HomeTeam}–{j.AwayTeam} {r['mercado'][campo]:.1%}" for _, j, r in antigos))
         if lista:
             dias_alertas.append((d, lista, n_an))
         else:
-            vazios.append(linhas[-1])
+            vazios.append(resumo_dia + (f"\n{linhas[-1]}" if antigos else ""))
     outros = sorted([a_ for a_ in alertas if pd.isna(a_[1].get("Date"))], key=ordem)
     if outros:
         linhas.append("\n📅 Data desconhecida:")
@@ -1047,7 +1065,7 @@ def main():
     enviado_img = False
     if enviar and alertas and FORMATO_ALERTA in ("imagem", "ambos"):
         try:
-            enviado_img = enviar_imagens(dias_alertas, vazios, outros, hoje, args.sem_telegram)
+            enviado_img = enviar_imagens(dias_alertas, vazios, outros, hoje, args.sem_telegram, so_antigo)
         except Exception as e:           # a imagem nunca pode impedir o alerta: se falhar, vai o texto
             print(f"AVISO: não consegui gerar/enviar a imagem ({type(e).__name__}: {e}); envio o texto.")
     if enviar and not args.sem_telegram and (alertas or ENVIAR_SE_VAZIO) and (not enviado_img or FORMATO_ALERTA == "ambos"):
