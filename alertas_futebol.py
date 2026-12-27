@@ -92,7 +92,9 @@ EXIGIR_AMBOS = True     # True = BTTS E raros; False = qualquer um dos dois
 # "mercado_lider" = probabilidade, pelo mercado, de uma equipa chegar a +2 e NÃO acabar a ganhar (empata ou perde). É o único
 # caso que dá dinheiro: no 2GV antigo também contava o líder que se deixa empatar e ainda ganha (ex.: 6-5), que não paga nada extra.
 # "folha" = igual à folha "2gv previsao" do Google Sheets (New_Model): BTTS >= LIM_BTTS e 2GV (resultados raros) >= LIM_RAROS.
-MODO_FILTRO = "folha"   # "folha" | "mercado_lider" | "mercado_2gv" | "mercado" (9 raros pelo mercado) | "modelo" (critérios antigos)
+# Estudo de 27/12/2026 (14492 jogos, 2021/22 a 2026/27): pagaram a dobrar 7,0% dos jogos com odds >= 5% e 4,6% dos da folha (base 4,1%).
+# Por isso o alerta sugere pelas odds; os da folha ficam no historico_jogos.csv e no Google Sheets (jogos_folha.py), para comparar.
+MODO_FILTRO = "mercado_lider"   # "folha" | "mercado_lider" | "mercado_2gv" | "mercado" (9 raros pelo mercado) | "modelo" (critérios antigos)
 # Em 205 jogos (7 a 21/12/2026): média 3,8%, máximo 6,6%; >= 5% = 26 jogos; >= 5,5% = 12 jogos.
 # Um jogo só compensa se a perda inicial for menor que p / (1 + p): p = 5% -> 4,8%; p = 5,5% -> 5,2%; p = 6% -> 5,7%.
 # Se mudares estes dois limites, muda também LIM_FILTRO e LIM_ESTRELA em analise_semanal.py.
