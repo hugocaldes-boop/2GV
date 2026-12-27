@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
+import ausencias
 import marcador as mk
 import onzes_1gv as oz
 from alertas_futebol import enviar_foto, enviar_telegram
@@ -30,7 +31,8 @@ def ja_enviada(dia):
 
 
 def prever(r, reg):
-    """Os dados do cartão com o jogador de maior quota de cada equipa; sem ESPN, os marcadores do registo."""
+    """Os dados do cartão com o jogador de maior quota de cada equipa; sem contar com quem não deve jogar
+    (ausencias.py); sem ESPN, os marcadores do registo."""
     comp = oz.competicao(r.liga)
     try:
         ev = comp and mk.ligar(r.casa, r.fora, mk.jogos_espn(comp[0], pd.Timestamp(r.data_jogo)))
@@ -38,8 +40,13 @@ def prever(r, reg):
         if ev and lam:
             equipas = []
             for i, nome, le, la in ((ev["casa_id"], r.casa, *lam), (ev["fora_id"], r.fora, *lam[::-1])):
-                q = mk.quotas(mk.plantel(comp[1], i))[:1]
-                equipas.append({"nome": nome, "le": le, "la": la, "nao_titular": [],
+                todos = mk.quotas(mk.plantel(comp[1], i))
+                aus = ausencias.ausentes(comp[1], i, ev["casa"] if i == ev["casa_id"] else ev["fora"], todos, pd.Timestamp(ev["data"]))
+                q = [p for p in todos if aus.get(p["id"], ("",))[0] != "fora"][:1]
+                antes = todos[:todos.index(q[0])] if q else todos         # os que seriam escolhidos antes deste
+                retirados = [f"{p['nome']} ({aus[p['id']][1]})" for p in antes]
+                duvida = aus[q[0]["id"]][1] if q and q[0]["id"] in aus else ""
+                equipas.append({"nome": nome, "le": le, "la": la, "nao_titular": [], "retirados": retirados, "duvida": duvida,
                                 "titulares": [dict(p, prob=mk.prob_primeiro(le, la, p["quota"])) for p in q]})
             return {"lam": lam, "equipas": equipas, "comp": comp[0], "ids": (ev["casa_id"], ev["fora_id"])}
     except Exception as ex:
@@ -68,6 +75,8 @@ def imagens(L):
 def enviar(L, dia):
     texto = "\n".join([f"🔮 Previsão 1GV · {dia:%d/%m} · PROVISÓRIA"] + [f"{r.hora} {oz.legenda_curta(r, a)}" for r, a, _ in L]
                       + ["Valores por 100 €.", "⚠️ Marcadores provisórios, ainda sem os onzes. Quando saírem os 11 iniciais, envio os marcadores definitivos."])
+    fora = [f"🚑 {e['nome']}: sem {', '.join(e['retirados'])}" for _, a, _ in L for e in a["equipas"] if e.get("retirados")]
+    texto += "\n" + "\n".join(fora) if fora else ""
     pngs = imagens(L)
     try:
         if len(pngs) == 1:

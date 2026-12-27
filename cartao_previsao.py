@@ -35,6 +35,8 @@ h1{margin-top:20px}
   display:flex;align-items:center;gap:22px;box-shadow:0 0 22px rgba(255,176,32,.12)}
 .prov b{font-family:'Orbitron';font-weight:900;font-size:26px;letter-spacing:.08em;color:#ffb020;white-space:nowrap}
 .prov span{font-size:22px;font-weight:600;line-height:1.25;color:#ffe2a8}
+.aus{margin-top:14px;padding:12px 22px;border:1px solid rgba(138,160,180,.35);border-radius:12px;display:flex;gap:18px;font-size:19px;line-height:1.35;color:#c9d8e4}
+.aus i{font-style:normal;font-weight:700;color:#ff7d8a;white-space:nowrap}.aus b{color:#fff}.aus+.nota{margin-top:20px}
 .nota{border:1px solid rgba(255,176,32,.55);border-radius:12px;background:rgba(255,176,32,.08);padding:13px 22px;font-size:21px;
   font-weight:600;color:#ffcf7a}
 """
@@ -44,6 +46,13 @@ def _equipa(j, k, e):
     m = e["titulares"][0] if e["titulares"] else None
     return (f'<div class="eql">{base._emblema(j, k, e["nome"])}<div class="t">{html.escape(e["nome"])}</div>'
             f'<div class="m">{html.escape(m["nome"]) if m else "sem dados"}</div><div class="p">{pc(m["prob"]) if m and m["prob"] else "—"}</div></div>')
+
+
+def _ausencias_html(js):
+    """Jogadores que o robô tirou da previsão e os escolhidos que estão em dúvida."""
+    fora = [f'<b>{html.escape(e["nome"])}</b>: {html.escape(", ".join(e["retirados"]))}' for j in js for e in j["equipas"] if e.get("retirados")]
+    duv = [f'<b>{html.escape(e["titulares"][0]["nome"])}</b>: {html.escape(e["duvida"])}' for j in js for e in j["equipas"] if e.get("duvida")]
+    return "".join(f'<div class="aus"><i>{t}</i><span>{" · ".join(x)}</span></div>' for t, x in (("Retirados", fora), ("Em dúvida", duv)) if x)
 
 
 def _linha(j):
@@ -66,6 +75,7 @@ def pagina_html(js, total, pag, n_pag):
 <div class="prov"><b>⚠ PROVISÓRIO</b><span>Ainda sem os onzes. Quando saírem os 11 iniciais, recebes os marcadores definitivos num novo alerta (cerca de 1 hora antes de cada jogo).</span></div>
 <div class="cab2"><div>Hora</div><div>Marcador previsto · prob. do 1.º golo</div><div>Paga a dobrar</div><div>Por 100 €</div></div>
 {"".join(_linha(j) for j in js)}
+{_ausencias_html(js)}
 <div class="nota">Não apostes só com esta previsão: espera pelo alerta com os marcadores definitivos.</div>
 <div class="rodape"><div>Paga a dobrar = o marcador faz o 1.º golo e a equipa dele não ganha · contas com as odds da lista</div>
 <b>+18 · Aposta com responsabilidade</b></div></div>
