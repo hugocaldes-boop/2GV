@@ -28,7 +28,24 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          cat > /tmp/t.py <<'X'
+          import sys;sys.path.insert(0,".")
+          import marcador as mk,ausencias as a,pandas as pd
+          from concurrent.futures import ThreadPoolExecutor as P
+          D=[("por.1","2026-12-28"),("ger.1","2027-01-09"),("tur.1","2027-01-16"),("fra.1","2027-01-02"),("ned.1","2027-01-09"),("ita.1","2027-01-02")]
+          for l,_ in D: a._ler_lista(l)
+          def f(x):
+              liga,dia=x;o=[]
+              for ev in mk.jogos_espn(liga,pd.Timestamp(dia))[:3]:
+                  for i,n in ((ev["casa_id"],ev["casa"]),(ev["fora_id"],ev["fora"])):
+                      q=mk.quotas(mk.plantel(liga,i));z=a.ausentes(liga,i,n,q,pd.Timestamp(ev["data"]))
+                      o.append(f"RES {liga} {n} "+str([(p["nome"],*z[p["id"]]) for p in q if p["id"] in z][:6]))
+              return o
+          with P(6) as ex:
+              for o in ex.map(f,D): print("\n".join(o))
+          X
+          python /tmp/t.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
