@@ -28,27 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/t.py <<'X'
-          import sys,datetime as dt;sys.path.insert(0,".")
-          import alertas_futebol as a,odds_espn as o,pandas as pd,cartao_alertas as c
-          h=pd.Timestamp("2026-12-27");L=o.jogos(list(a.LIGAS)+["B1","SC0"],h,1)
-          fx=a.ler_csv(a.URL_FIXTURES);fx["Date"]=pd.to_datetime(fx.Date,dayfirst=True)
-          for e in L:
-              m=fx[(fx.Div==e["Div"])&(fx.Date==e["Date"])]
-              q=max(((min(c._sim(r.HomeTeam,e["HomeTeam"]),c._sim(r.AwayTeam,e["AwayTeam"])),i) for i,r in m.iterrows()),default=(0,0))
-              if q[0]<.6 or not e["odds_espn"]: print("RES sem par",e);continue
-              r=m.loc[q[1]];x=a.lambdas_mercado(r);y=a.lambdas_mercado(e)
-              print("RES",r.HomeTeam,r.AwayTeam,*[round(100*a.p_eventos(*z)[1],2) for z in (x,y)] if x and y else (x,y))
-          class Dt(dt.date):
-              @classmethod
-              def today(k): return dt.date(2027,1,2)
-          a.date=Dt;a.FICHEIRO_HISTORICO="/tmp/h.csv";sys.argv=["x","--sem-telegram"];a.main()
-          d=pd.read_csv("/tmp/h.csv");print(d[d.btts.isna()][["liga","casa","fora"]].to_string(header=False).replace("
-"," ; "),"<RES semhist")
-          X
-          python /tmp/t.py | sed "s/^/>> /"
-          rm -f *.png
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
