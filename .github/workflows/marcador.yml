@@ -28,7 +28,31 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          cat > /tmp/t.py <<'X'
+          import sys;sys.path.insert(0,".")
+          import marcador as mk,ausencias as a,pandas as pd
+          from concurrent.futures import ThreadPoolExecutor as P
+          def f(x):
+              liga,dia=x;o=[]
+              for ev in mk.jogos_espn(liga,pd.Timestamp(dia))[:4]:
+                  for i,n in ((ev["casa_id"],ev["casa"]),(ev["fora_id"],ev["fora"])):
+                      q=mk.quotas(mk.plantel(liga,i));z=a.ausentes(liga,i,n,q,pd.Timestamp(ev["data"]));o.append(f"RES {liga} {n} n={len(q)} aus={len(z)} "+str([(p["nome"],round(p["quota"],2),z.get(p["id"])) for p in q[:4]]))
+              return o
+          with P(6) as ex:
+              for o in ex.map(f,[("eng.1","2026-12-27"),("por.1","2026-12-28"),("por.1","2026-12-27"),("ita.1","2027-01-02"),("esp.1","2027-01-02"),("fra.1","2027-01-02")]): print("\n".join(o))
+          js=a._CACHE["fpl"];nm={t["id"]:t["name"] for t in js["teams"]}
+          for ev in mk.jogos_espn("eng.1",pd.Timestamp("2026-12-27")):
+              for i,n in ((ev["casa_id"],ev["casa"]),(ev["fora_id"],ev["fora"])):
+                  t=max((mk.parecenca(a.NOMES_FPL.get(t["name"],t["name"]),n),t["id"]) for t in js["teams"]);l=[x for x in js["elements"] if x["team"]==t[1]]
+                  print("RES lig",n,nm[t[1]],[(p["nome"],[x["web_name"] for x in l if a._mesmo(p["nome"],x)]) for p in mk.quotas(mk.plantel("eng.1",i)) if sum(a._mesmo(p["nome"],x) for x in l)!=1])
+          X
+          pip install -q pillow; python /tmp/t.py > /tmp/o 2>&1 & 
+          python previsao_1gv.py --sem-telegram --data 2026-12-27 | sed "s/^/PRE /"; wait; cat /tmp/o
+          python -c "
+          import base64,io;from PIL import Image
+          im=Image.open('previsao_1.png').convert('RGB');im.thumbnail((1121,2400));b=io.BytesIO();im.save(b,'JPEG',quality=80);print('IMG64',base64.b64encode(b.getvalue()).decode())"
+          rm -f *.png
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
