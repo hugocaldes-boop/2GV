@@ -94,7 +94,7 @@ MODO_FILTRO = "mercado_lider"   # "mercado_lider" | "mercado_2gv" | "mercado" (9
 # Um jogo só compensa se a perda inicial for menor que p / (1 + p): p = 5% -> 4,8%; p = 5,5% -> 5,2%; p = 6% -> 5,7%.
 # Se mudares estes dois limites, muda também LIM_FILTRO e LIM_ESTRELA em analise_semanal.py.
 LIM_MERCADO_LIDER = 0.05
-LIM_ESTRELA_LIDER = 0.055  # ⭐
+LIM_ESTRELA_LIDER = 0.05   # ⭐ = chega ao filtro; os outros cartões só completam os TOP_DIA melhores de hoje
 # --- os dois limites seguintes só são usados em MODO_FILTRO = "mercado_2gv" ---
 # Teste 4 do backtest (6066 jogos): 2GV real estimado = 4,7% na base; top 10% do mercado = 7,0%; top 5% (>= 0,064) = 7,6%;
 # top 2% (>= 0,072) = 10,3%. O filtro antigo ficou em 5,1% (igual à base). Equilíbrio sem reaposta = 11,1%.
@@ -113,6 +113,7 @@ ENVIAR_SE_VAZIO = True  # envia mensagem mesmo sem jogos que cumpram os critéri
 # Formato do alerta no Telegram: "imagem" = cartões (cartao_alertas.py, 1 imagem por dia, 10 jogos cada); se a imagem falhar,
 # o robô envia o texto. "texto" = só texto. "ambos" = imagem e texto.
 FORMATO_ALERTA = "imagem"
+TOP_DIA = 5             # hoje mostra sempre os N jogos mais prováveis, mesmo abaixo do filtro (0 = só os que entram no filtro)
 H2H_EPOCAS = 8          # épocas para trás ao procurar os últimos jogos entre as duas equipas (H2H)
 
 # Modo --auto. Regras (horas do Reino Unido = Lisboa):
@@ -841,9 +842,9 @@ def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
         raise ValueError("há jogos sem data; envio em texto")
     _, lim, lim_estrela = metrica_filtro()
     if MODO_FILTRO == "mercado_lider":
-        subtitulo = f"Probabilidade de uma equipa a +2 não ganhar · filtro {lim * 100:g}% ou mais".replace(".", ",")
+        subtitulo = f"Os mais prováveis primeiro · equipa a +2 que não ganha · ⭐ = {lim * 100:g}% ou mais".replace(".", ",")
     elif MODO_FILTRO == "mercado_2gv":
-        subtitulo = f"Probabilidade de 2GV pelo mercado · filtro {lim * 100:g}% ou mais".replace(".", ",")
+        subtitulo = f"Os mais prováveis primeiro · 2GV pelo mercado · ⭐ = {lim_estrela * 100:g}% ou mais".replace(".", ",")
     else:
         subtitulo = "Jogos que cumprem os critérios do filtro"
     pl = lambda n: f"{n} jogo" if n == 1 else f"{n} jogos"
@@ -851,7 +852,9 @@ def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
     for d, lista, n_an in dias_alertas:
         cartoes = [dados_cartao(liga, j, r, d, hoje) for liga, j, r in lista]
         paginas = cartao_alertas.gerar_paginas(cartoes, d, subtitulo, lim_estrela)
-        legenda = f"📅 {nome_dia(d, hoje)}: {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {len(lista)} no filtro."
+        n_f = sum(cumpre(r) for _, _, r in lista)
+        legenda = (f"📅 {nome_dia(d, hoje)}: {'o mais provável' if len(lista) == 1 else f'os {len(lista)} mais prováveis'} "
+                   f"de {pl(n_an)}, {n_f} com {lim * 100:g}% ou mais.")
         for i, png in enumerate(paginas, 1):
             pronto.append((d, i, len(paginas), png, legenda if i == 1 else f"{legenda} ({i}/{len(paginas)})"))
     for d, i, n, png, legenda in pronto:
@@ -930,6 +933,7 @@ def main():
                 jogos_por_liga[cod] = sub
 
     alertas, analisados, por_dia, ignorados, registos = [], 0, {}, [], []
+    avaliados = []          # todos os jogos com probabilidade, para os TOP_DIA de hoje
     for liga, jogos in jogos_por_liga.items():
         hist = None if liga in TACAS_EUROPA else carregar(liga, hoje)
         if hist is None and liga not in TACAS_EUROPA:
@@ -953,6 +957,7 @@ def main():
             d = j.get("Date")
             if pd.notna(d):
                 por_dia[d.normalize()] = por_dia.get(d.normalize(), 0) + 1
+            avaliados.append((liga, j, r))
             if cumpre(r):
                 alertas.append((liga, j, r))
 
@@ -1002,11 +1007,15 @@ def main():
         return bloco
 
     vazios, dias_alertas = [], []
-    ordem = lambda x: (str(x[1].get("Time", "")) or "99:99", -x[2]["raros"])
+    prob = lambda x: (x[2].get("mercado") or {}).get(metrica_filtro()[0], 0)
+    ordem = lambda x: (-prob(x), str(x[1].get("Time", "")) or "99:99")       # do mais para o menos provável
     for k in range(DIAS_A_FRENTE + 1):
         d = hoje + pd.Timedelta(days=k)
         n_fx, n_an = int(no_ficheiro.get(d, 0)), por_dia.get(d, 0)
         lista = sorted([a_ for a_ in alertas if a_[1].get("Date") == d], key=ordem)
+        n_filtro = len(lista)
+        if k == 0 and n_filtro < TOP_DIA and MODO_FILTRO in ("mercado_lider", "mercado_2gv"):
+            lista = sorted([a_ for a_ in avaliados if a_[1].get("Date") == d], key=ordem)[:TOP_DIA]
         titulo = f"\n📅 {nome_dia(d, hoje)}:"
         if n_fx == 0:
             linhas.append(f"{titulo} sem jogos nas competições seguidas.")
@@ -1015,7 +1024,8 @@ def main():
         elif not lista:
             linhas.append(f"{titulo} {pl(n_an)} analisado{'' if n_an == 1 else 's'}, nenhum entrou no filtro.")
         else:
-            linhas.append(f"{titulo} {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {'1 entrou' if len(lista) == 1 else f'{len(lista)} entraram'} no filtro.")
+            linhas.append(f"{titulo} {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {'1 entrou' if n_filtro == 1 else f'{n_filtro} entraram'} no filtro."
+                          + (f" Os {len(lista)} mais prováveis:" if len(lista) > n_filtro and len(lista) > 1 else ""))
             linhas += [bloco_jogo(liga, j, r, d) for liga, j, r in lista]
         if lista:
             dias_alertas.append((d, lista, n_an))
@@ -1045,12 +1055,12 @@ def main():
     if not enviar:
         print("[auto] O site atualizou, mas não há jogos novos no filtro: não envio.")
     enviado_img = False
-    if enviar and alertas and FORMATO_ALERTA in ("imagem", "ambos"):
+    if enviar and dias_alertas and not outros and FORMATO_ALERTA in ("imagem", "ambos"):
         try:
             enviado_img = enviar_imagens(dias_alertas, vazios, outros, hoje, args.sem_telegram)
         except Exception as e:           # a imagem nunca pode impedir o alerta: se falhar, vai o texto
             print(f"AVISO: não consegui gerar/enviar a imagem ({type(e).__name__}: {e}); envio o texto.")
-    if enviar and not args.sem_telegram and (alertas or ENVIAR_SE_VAZIO) and (not enviado_img or FORMATO_ALERTA == "ambos"):
+    if enviar and not args.sem_telegram and (dias_alertas or outros or ENVIAR_SE_VAZIO) and (not enviado_img or FORMATO_ALERTA == "ambos"):
         enviar_telegram(texto)
     if args.auto:
         if upload is not None:

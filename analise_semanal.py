@@ -63,7 +63,7 @@ FICH_MARCADOR = os.path.join(PASTA, "registo_marcador.csv")   # marcadores do 1.
 FICH_1GV = os.path.join(PASTA, "jogos_1gv.csv")   # jogos em que a casa tinha 1GV (indicados à mão)
 FICH_ESTADOS = os.path.join(PASTA, "registo_estados.csv")
 LIM_FILTRO = 0.05           # 'líder não acaba a ganhar' pelo mercado: o mesmo limiar do robô (LIM_MERCADO_LIDER em alertas_futebol.py)
-LIM_ESTRELA = 0.055         # LIM_ESTRELA_LIDER em alertas_futebol.py
+TOP_DIA = 5                 # os N mais prováveis de cada dia (TOP_DIA em alertas_futebol.py)
 PERDA_INICIAL = 0.07        # perda média ao apostar nos 3 resultados antes do jogo (muda com --perda)
 ODD_MIN_REAPOSTA = 1.30     # regra pessoal: não reaposta abaixo disto
 ESCALOES = [(0.0, 0.03), (0.03, 0.04), (0.04, 0.05), (0.05, 0.055), (0.055, 1.0)]
@@ -530,10 +530,10 @@ def relatorio_calibracao(D, pend, L, hoje):
         res.append(f"⚠️ {len(pend)} jogo(s) com 2+ golos de cada lado ainda sem sequência. Ficam de fora, por isso os números reais podem estar subestimados.")
 
     F = D[D.p2 >= LIM_FILTRO]
-    E = D[D.p2 >= LIM_ESTRELA]
+    E = D[D.groupby("data_jogo").p2.rank(ascending=False, method="first") <= TOP_DIA]
     O = D[D.p2 < LIM_FILTRO]
     res.append("")
-    for nome, d in ((f"Filtro ≥{pc(LIM_FILTRO)} (alertas)", F), (f"⭐ ≥{pc(LIM_ESTRELA)}", E), (f"Fora do filtro", O)):
+    for nome, d in ((f"Filtro ≥{pc(LIM_FILTRO)} (alertas)", F), (f"{TOP_DIA} mais prováveis por dia", E), (f"Fora do filtro", O)):
         res += _linha_grupo(nome, d)
 
     t1, t2 = _grupo(D, "y1", "p1"), _grupo(D, "y2", "p2")
@@ -578,7 +578,7 @@ def relatorio_calibracao(D, pend, L, hoje):
         elif evhi < 0:
             sem = "🔴"
             txt = ("o intervalo está todo abaixo de zero. Com esta perda inicial o filtro perde: sobe o limiar, "
-                   "aposta só os ⭐ ou só jogos com perda inicial menor.")
+                   "aposta só em jogos com perda inicial menor.")
         else:
             sem = "🟡"
             txt = "indeciso: o intervalo apanha o zero. Continua a acumular jogos; o intervalo estreita com a raiz do nº de casos."
