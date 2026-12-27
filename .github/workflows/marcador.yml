@@ -28,36 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          pip install -q pillow
-          cat > /tmp/u.py <<'X'
-          import sys,datetime as dt,glob;sys.path.insert(0,".")
-          import alertas_futebol as a
-          D=dt.date.fromisoformat(sys.argv[1])
-          class Dt(dt.date):
-              @classmethod
-              def today(c): return D
-          a.date=Dt;a.FICHEIRO_HISTORICO="/tmp/h"+sys.argv[1]+".csv"
-          if len(sys.argv)>2: a.LIM_MERCADO_LIDER=float(sys.argv[2])
-          sys.argv=["x","--sem-telegram"];a.main()
-          import pandas as pd;print(pd.read_csv(a.FICHEIRO_HISTORICO)[["data_jogo","hora","liga","casa","fora","btts","m_lam_c","m_lam_f","m_p2gv"]].to_string())
-          X
-          cat > /tmp/v.py <<'X'
-          import sys;sys.path.insert(0,".")
-          import pandas as pd,odds_espn as o
-          from competicoes import TACAS_EUROPA
-          L=o.jogos([*TACAS_EUROPA,"D1","D2","N1","T1"],pd.Timestamp("2026-12-27"),38);d=pd.DataFrame(L)
-          for c,g in d.groupby("Div"): print(c,len(g),"jogos",g.Date.min().date(),g.Date.max().date(),"com odds",g.odds_espn.notna().sum(),"ate",g[g.odds_espn.notna()].Date.max(), "exemplo",list(g[g.odds_espn.notna()][["HomeTeam","AwayTeam","odds_espn"]].head(1).itertuples(index=False,name=None)))
-          print("sem jogos",[c for c in [*TACAS_EUROPA,"D1","D2","N1","T1"] if c not in set(d.Div)])
-          X
-          (python /tmp/u.py 2026-12-27 > /tmp/1 2>&1 & python /tmp/u.py 2026-12-29 0.03 > /tmp/2 2>&1 & python /tmp/u.py 2027-01-02 > /tmp/3 2>&1 & python /tmp/v.py > /tmp/4 2>&1 & wait)
-          for i in 1 2 3 4; do sed "s/^/RES$i /" /tmp/$i; done
-          ls *.png || true
-          python -c "
-          import base64,io,glob;from PIL import Image
-          for f in sorted(glob.glob('alertas_2026-12-*.png'))[-1:]:
-              im=Image.open(f).convert('RGB');im.thumbnail((1121,2400));b=io.BytesIO();im.save(b,'JPEG',quality=75);print('IMG64',base64.b64encode(b.getvalue()).decode())"
-          rm -f *.png
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
