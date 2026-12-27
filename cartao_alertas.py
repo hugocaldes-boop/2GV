@@ -283,7 +283,7 @@ h1{font-family:'Orbitron';font-weight:900;font-size:68px;line-height:1.02;letter
 .rodape b{color:#fff;font-weight:700;white-space:nowrap}
 .vazio{height:204px}
 .card.perto{border-color:rgba(255,196,46,.55)}.card.perto .t b{color:#ffc42e;text-shadow:0 0 14px rgba(255,196,46,.5)}
-.card.perto .bar i{background:#ffc42e;box-shadow:none}.liga u{text-decoration:none;color:#ffc42e;margin-left:10px}
+.card.perto .bar i{background:#ffc42e;box-shadow:none}.liga .fogo{margin-left:9px;letter-spacing:0;font-size:19px;line-height:1}.liga u{text-decoration:none;color:#ffc42e;margin-left:10px}
 """.replace("__LARGURA__", str(LARGURA))
 
 
@@ -323,6 +323,7 @@ def _cartao(j):
     aviso = '<em>⚠</em>' if j.get("aviso") else ""
     folha = j.get("folha")
     aviso += "<u>· rés-vés</u>" if j.get("perto") else ""
+    aviso += '<span class="fogo">🔥</span>' if j.get("fase") else ""
     pbar = max(4, min(100, 100 * j["prob"] / (0.40 if folha else 0.10)))
     col = ("Pelas odds", pc(j["p_odds"]) if j.get("p_odds") else "—") if folha else ("Odd justa", nr(1 / j["prob"]))
     mc, mf = (j.get("mais2_c"), j.get("mais2_f"))
@@ -415,6 +416,8 @@ def gerar_paginas(jogos, dia, subtitulo, lim_estrela, rodape=None, com_espn=True
                   "· 0→+2 = prob. de chegar a +2")
         if any(j.get("so_odds") for j in jogos):
             rodape += " · taças e Europa: contas feitas só com as odds"
+    if any(j.get("fase") for j in jogos):
+        rodape += " · 🔥 = as duas equipas com 2+ jogos malucos (2-2, 3-2...) nos últimos 5; não conta para a escolha"
     if any(j.get("aviso") for j in jogos):
         rodape += " · ⚠ = amostra pequena"
     if any(j.get("espn") for j in jogos):

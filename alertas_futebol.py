@@ -81,6 +81,10 @@ COMPLETAR_COM_DIVISAO_VIZINHA = False      # a folha não completa: usa só os j
 MIN_JOGOS_LIGA = 4      # mínimo de jogos na liga atual (nesse campo) para poder completar
 VIZINHAS = {"E0": ["E1"], "SP1": ["SP2"], "D1": ["D2"], "D2": ["D1"], "I1": ["I2"], "F1": ["F2"]}
 MAX_GOLOS = 10
+# 🔥 no cartão: as duas equipas com MIN_MALUCOS ou mais jogos "malucos" (2+ golos de cada lado) nos últimos JOGOS_FASE do campeonato.
+# É só informação: não muda a escolha dos jogos. O relatório semanal compara os jogos com 🔥 com o que as odds previam.
+JOGOS_FASE = 5
+MIN_MALUCOS = 2
 
 LIM_BTTS = 0.65         # BTTS >= 65%
 LIM_RAROS = 0.13        # eventos raros ("2GV") >= 13%
@@ -136,7 +140,7 @@ FICHEIRO_HISTORICO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "h
 COLUNAS_HISTORICO = ["data_jogo", "hora", "liga", "casa", "fora", "analisado_em", "entrou_filtro",
                      "btts", "raros9", "p2gv", "lam_c", "lam_f",
                      "m_lam_c", "m_lam_f", "m_btts", "m_raros9", "m_p2gv", "aviso",
-                     "resultado", "btts_ocorreu", "raros9_ocorreu", "gv_ocorreu", "sequencia"]
+                     "resultado", "btts_ocorreu", "raros9_ocorreu", "gv_ocorreu", "sequencia", "malucos"]
 URL_FIXTURES = "https://www.football-data.co.uk/fixtures.csv"
 URL_LIGA = "https://www.football-data.co.uk/mmz4281/{epoca}/{liga}.csv"
 URL_FIXTURES_EXTRA = "https://www.football-data.co.uk/new_league_fixtures.csv"
@@ -430,6 +434,19 @@ def analisar(hist, casa, fora, hoje, normalizar=None, liga=None, odds=None):
             "h10": h10, "a10": a10, "notas": notas}
 
 
+def jogos_malucos(hist, equipa, hoje):
+    """Quantos dos últimos JOGOS_FASE jogos da equipa (casa e fora) tiveram 2+ golos de cada lado; None se faltarem jogos."""
+    if hist is None or "FTHG" not in hist:
+        return None
+    u = hist[((hist.HomeTeam == equipa) | (hist.AwayTeam == equipa)) & (hist.Date < hoje)].sort_values("Date", kind="stable").tail(JOGOS_FASE)
+    return int(((u.FTHG >= 2) & (u.FTAG >= 2)).sum()) if len(u) == JOGOS_FASE else None
+
+
+def em_fase(r):
+    """🔥: as duas equipas em fase de jogos malucos."""
+    return all(n is not None and n >= MIN_MALUCOS for n in r.get("malucos") or (None,))
+
+
 def analisar_so_mercado(odds):
     """Análise só com as odds, para jogos sem histórico no site (taças, Europa, promovidos). O filtro só usa o mercado."""
     lm = lambdas_mercado(odds)
@@ -592,7 +609,8 @@ def registo_jogo(liga, j, r, hoje):
                (("btts", "btts", 4), ("raros9", "raros", 4), ("p2gv", "p2gv", 4), ("lam_c", "lam_c", 3), ("lam_f", "lam_f", 3))},
             "m_lam_c": f(mk.get("lam_c", ""), 3), "m_lam_f": f(mk.get("lam_f", ""), 3),
             "m_btts": f(mk.get("btts", ""), 4), "m_raros9": f(mk.get("raros_p", ""), 4), "m_p2gv": f(mk.get("p2gv", ""), 4),
-            "aviso": " | ".join(r.get("notas", []))}
+            "aviso": " | ".join(r.get("notas", [])),
+            "malucos": "-".join(map(str, r["malucos"])) if r.get("malucos") and None not in r["malucos"] else ""}
 
 
 def preencher_resultados(df, hoje):
@@ -842,7 +860,7 @@ def dados_cartao(liga, j, r, d, hoje):
             "hora": str(j.get("Time", "")), "casa": j.HomeTeam, "fora": j.AwayTeam,
             "prob": f["raros"] if folha else f[campo], "p_odds": mk["p_lider"] if mk else None, "folha": folha,
             "perto": por_pouco(r), "so_odds": bool(r.get("so_mercado")), "btts": f["btts"], "lam_c": f["lam_c"], "lam_f": f["lam_f"],
-            "estrela": not folha and bool(mk and mk[campo] >= lim_estrela), "aviso": bool(r.get("notas")), **extra}
+            "estrela": not folha and bool(mk and mk[campo] >= lim_estrela), "aviso": bool(r.get("notas")), "fase": em_fase(r), **extra}
 
 
 def enviar_foto(png, legenda=""):
@@ -976,6 +994,7 @@ def main():
             if r is None:
                 ignorados.append((j, "sem odds" if hist is None else motivo_ignorado(hist, j.HomeTeam, j.AwayTeam, hoje)))
                 continue
+            r["malucos"] = (jogos_malucos(hist, j.HomeTeam, hoje), jogos_malucos(hist, j.AwayTeam, hoje))
             registos.append(registo_jogo(liga, j, r, hoje))
             if MODO_FILTRO not in ("modelo", "folha") and not r.get("mercado"):      # o filtro só usa as odds: sem elas, o jogo não foi avaliado
                 ignorados.append((j, "ainda sem odds"))
@@ -1031,6 +1050,8 @@ def main():
         if mk:
             bloco += (f"\n📈 Mercado: golos {mk['lam_c']:.2f} - {mk['lam_f']:.2f} | BTTS {mk['btts']:.1%} | "
                       f"raros {mk['raros_p']:.1%} | 2GV {mk['p2gv']:.1%} | líder não ganha {mk['p_lider']:.1%} (odd {odd(mk['p_lider']):.2f})")
+        if em_fase(r):
+            bloco += f"\n🔥 Jogos malucos nos últimos {JOGOS_FASE}: {j.HomeTeam} {r['malucos'][0]}, {j.AwayTeam} {r['malucos'][1]}"
         if r.get("notas"):
             bloco += "\n⚠️ " + " | ".join(r["notas"])
         return bloco

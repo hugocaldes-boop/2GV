@@ -65,6 +65,11 @@ FICH_ESTADOS = os.path.join(PASTA, "registo_estados.csv")
 LIM_FOLHA = (0.65, 0.13)    # escolha pela folha: BTTS e resultados raros (LIM_BTTS e LIM_RAROS em alertas_futebol.py)
 INICIO_COMPARACAO = "2026-12-28"      # desde quando se comparam os jogos sugeridos pelas odds com os da folha
 LIGAS_COMPARACAO = ("E0", "D1", "D2", "SP1", "P1", "F1", "I1", "T1", "N1")      # sem taças nem Europa: a folha não as calcula
+INICIO_FASE = "2026-12-28"      # desde quando o 🔥 (as duas equipas com jogos malucos recentes) fica registado
+MIN_MALUCOS = 2             # jogos com 2+ golos de cada lado nos últimos 5, em cada equipa (MIN_MALUCOS em alertas_futebol.py)
+# Estudo de 27/12/2026 (35082 jogos de 18 ligas, 2021/22 a 2026/27): com 🔥 pagaram a dobrar 55 de 957 (5,7%), quando se esperavam 43 (4,5%).
+# Nesses jogos, pagaram a dobrar 1,19 vezes o que as odds previam; o relatório usa esse fator para dizer quantos se esperavam.
+FATOR_ODDS = 1.19
 MIN_EVENTOS_COMPARACAO = 25     # jogos pagos a dobrar em cada método antes de se tirar conclusões
 LIM_FILTRO = 0.05           # 'líder não acaba a ganhar' pelas odds: filtro dos alertas (LIM_MERCADO_LIDER em alertas_futebol.py)
 PERDA_INICIAL = 0.07        # perda média ao apostar nos 3 resultados antes do jogo (muda com --perda)
@@ -483,6 +488,12 @@ def passa_folha(r):
     return b is not None and q is not None and b >= LIM_FOLHA[0] and q >= LIM_FOLHA[1]
 
 
+def tem_fase(r):
+    """🔥: as duas equipas com MIN_MALUCOS ou mais jogos malucos nos últimos 5 (coluna "malucos", por exemplo "2-3"); None se não ficou registado."""
+    n = str(getattr(r, "malucos", "") or "").split("-")
+    return min(map(int, n)) >= MIN_MALUCOS if len(n) == 2 and all(x.isdigit() for x in n) else None
+
+
 def dataset_calibracao(h, g):
     """Jogos com resultado e eventos conhecidos: (tabela, pendentes). Quem marcou <2 golos não pode ter 2GV.
     p1 = P(gv) do mercado (m_p2gv); p2 = P(nao_ganhou) calculada com os mesmos golos esperados do mercado."""
@@ -503,8 +514,8 @@ def dataset_calibracao(h, g):
         p2 = p_eventos(r.lc, r.lf)[1] if pd.notna(r.lc) and pd.notna(r.lf) else float("nan")
         linhas.append({"data_jogo": r.data_jogo, "liga": r.liga, "casa": r.casa, "fora": r.fora,
                        "resultado": r.resultado, "p1": r.p, "p2": p2, "y1": y1, "y2": y2, "folha": passa_folha(r),
-                       "so_folha": pd.notna(_num(r.btts)) and passa_folha(r)})
-    return pd.DataFrame(linhas, columns=["data_jogo", "liga", "casa", "fora", "resultado", "p1", "p2", "y1", "y2", "folha", "so_folha"]), pend
+                       "so_folha": pd.notna(_num(r.btts)) and passa_folha(r), "fase": tem_fase(r)})
+    return pd.DataFrame(linhas, columns=["data_jogo", "liga", "casa", "fora", "resultado", "p1", "p2", "y1", "y2", "folha", "so_folha", "fase"]), pend
 
 
 def _grupo(d, y, p):
@@ -662,6 +673,26 @@ def relatorio_comparacao(D, pend, L):
             lo, hi = dif - 1.96 * ep, dif + 1.96 * ep
             out.append("🟢 As odds estão a escolher melhor." if lo > 0 else "🟢 A folha está a escolher melhor." if hi < 0 else
                        "🟡 A diferença entre os dois ainda pode ser sorte.")
+    return out
+
+
+def relatorio_fase(D, pend):
+    """Jogos com 🔥 (as duas equipas em fase de jogos malucos): quantos pagaram a dobrar e quantos se esperavam pelas odds."""
+    d0 = INICIO_FASE
+    out = [f"🔥 Fase de jogos malucos · desde {d0[8:]}/{d0[5:7]}"]
+    C = D[(D.data_jogo >= d0) & D.fase.notna()].dropna(subset=["y2", "p2"])
+    fogo = C.fase.astype(bool)
+    if not fogo.any():
+        return out + ["Ainda não há jogos com 🔥 terminados."]
+    for nome, d in (("Com 🔥", C[fogo]), ("Com 🔥 e no filtro das odds", C[fogo & (C.p2 >= LIM_FILTRO)]), ("Sem 🔥", C[~fogo])):
+        n, k = len(d), int(d.y2.sum())
+        if n:
+            out.append(f"{nome}: {n} jogo{'' if n == 1 else 's'} · pagaram a dobrar {k} ({pc(k / n)}) · esperados {nr(d.p2.sum() * FATOR_ODDS, 1)}")
+    n_pend = sum(r.data_jogo >= d0 and bool(tem_fase(r)) for r in pend)
+    if n_pend:
+        out.append(f"⚠️ {n_pend} jogo(s) com 🔥 ainda sem a sequência dos golos ficam de fora.")
+    if C[fogo].y2.sum() < MIN_EVENTOS_COMPARACAO:
+        out.append("🟡 Só informação: ainda há poucos jogos para concluir.")
     return out
 
 
@@ -1002,7 +1033,7 @@ def main():
 
     resumo, detalhe = relatorio_calibracao(D, pend, L, hoje)
     escaparam = relatorio_escaparam(h, D, ler_escaparam(), L)
-    comparacao = relatorio_comparacao(D, pend, L)
+    comparacao = relatorio_comparacao(D, pend, L) + [""] + relatorio_fase(D, pend)
     um_gv = relatorio_1gv(dataset_1gv(h), ler_jogos_1gv(), L, hoje)
     campo = relatorio_campo(g)
     origem = a.estados or os.environ.get("REGISTO_ESTADOS_URL") or (FICH_ESTADOS if os.path.exists(FICH_ESTADOS) else None)
