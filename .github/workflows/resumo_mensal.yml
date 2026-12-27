@@ -1,0 +1,30 @@
+name: Resumo mensal
+
+on:
+  schedule:
+    - cron: "17 10 3 * *"        # dia 3 de cada mês às 10:17 UTC, já com os resultados do fim do mês anterior
+  workflow_dispatch:             # à mão: separador Actions > Resumo mensal > Run workflow
+    inputs:
+      mes:
+        description: "Mês AAAA-MM (vazio = mês passado)"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  resumo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy requests
+      - name: Enviar o resumo
+        run: python resumo_mensal.py --telegram --mes "$MES"
+        env:
+          MES: ${{ inputs.mes }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
