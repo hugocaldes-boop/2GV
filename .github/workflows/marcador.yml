@@ -28,7 +28,27 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          cat > /tmp/t.py <<'X'
+          import sys;sys.path.insert(0,".")
+          import requests,cartao_alertas as c
+          from concurrent.futures import ThreadPoolExecutor
+          C="uefa.champions uefa.europa uefa.europa.conf uefa.super_cup eng.fa eng.league_cup eng.charity ger.dfb_pokal ger.super_cup esp.copa_del_rey esp.super_cup por.taca.portugal por.taca_de_portugal por.taca.liga por.league_cup por.super_cup fra.coupe_de_france fra.super_cup ita.coppa_italia ita.super_cup tur.cup tur.turkish_cup tur.super_cup ned.cup ned.supercup ned.super_cup tur.1 ger.1 ger.2 ned.1".split()
+          def g(s):
+              o=[]
+              for d in ("20261201-20261226","20261227-20270115","20270116-20270210"):
+                  r=requests.get(c.ESPN.format(liga=s,dia=d)+"&limit=400",headers=c.CABECALHOS,timeout=25)
+                  if not r.ok: return s,f"HTTP {r.status_code}"
+                  j=r.json();E=j.get("events",[]);w=[e for e in E if any(e["competitions"][0].get("odds") or [])]
+                  o.append(f"{len(w)}/{len(E)} odds {(w[0]['date'][:10]+'..'+w[-1]['date'][:10]) if w else ''} jogos {(E[0]['date'][:10]+'..'+E[-1]['date'][:10]) if E else ''}")
+              return s,(j.get("leagues") or [{}])[0].get("name"),*o
+          with ThreadPoolExecutor(8) as ex:
+              for x in ex.map(g,C): print("RES",*x,sep=" | ")
+          try:
+              r=requests.get("https://sports.core.api.espn.com/v2/sports/soccer/leagues?limit=500",headers=c.CABECALHOS,timeout=25);print("RES ligas",*[k for k in (i["$ref"].split("/leagues/")[1].split("?")[0] for i in r.json()["items"]) if k.split(".")[0] in ("por","tur","ned","ger","fra","esp","ita","uefa")])
+          except Exception as e: print("RES ligas",e)
+          X
+          python /tmp/t.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
