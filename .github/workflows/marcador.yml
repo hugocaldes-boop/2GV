@@ -28,7 +28,32 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          pip install -q pillow
+          cat > /tmp/t.py <<'X'
+          import sys;sys.path.insert(0,".")
+          import alertas_futebol as a,pandas as pd,analise_semanal as w,numpy as np
+          hj=pd.Timestamp("2026-12-27")
+          for l,c,f in (("E0","Crystal Palace","Arsenal"),("E0","Coventry","Chelsea"),("E0","Man United","Nott'm Forest"),("P1","Santa Clara","Estrela")):
+              r=a.analisar(a.carregar(l,hj),c,f,hj,liga=l);print("RES",c,f,round(100*r["raros"],2),round(100*r["btts"],1),[round(x,2) for x in r["equipas"]],[round(x,2) for x in r["liga"][:2]],r["notas"])
+          h=w.ler_historico();D,_=w.dataset_calibracao(h,w.ler_gv());o=[]
+          for x in D.itertuples():
+              d=pd.Timestamp(x.data_jogo);H=a.carregar(x.liga,hj)
+              if H is None: continue
+              H=H[H.Date<d];r=a.analisar(H,x.casa,x.fora,d,liga=x.liga)
+              if r: o.append((x.data_jogo,x.casa,x.fora,r["btts"],r["raros"],x.y1,x.y2,x.p2))
+          d=pd.DataFrame(o,columns="d c f b q y1 y2 p".split());v=d[(d.b>=.65)&(d.q>=.13)];z=d[(d.b>=.6)&(d.b<.65)&(d.q>=.13)]
+          for n,g in (("todos",d),("folha",v),("resves",z),("resto",d.drop(v.index)),("odds5",d[d.p>=.05])): print("RES",n,len(g),"gv",g.y1.sum(),"dobrar",g.y2.sum(),"dias",g.d.nunique())
+          for n,k in (("folha","q"),("odds","p")): g=d[d.groupby("d")[k].rank(ascending=False,method="first")<=5];print("RES top5",n,len(g),g.y1.sum(),g.y2.sum())
+          for r in d[d.y1==1].itertuples(): print("RES",r.d,r.c,r.f,round(r.b,3),round(r.q,3),r.y2,round(r.p,3))
+          X
+          python /tmp/t.py
+          python alertas_futebol.py --sem-telegram | sed "s/^/ALE /"
+          python -c "
+          import base64,io,glob;from PIL import Image
+          for f in sorted(glob.glob('alertas_2026-12-*.png'))[:1]:
+              im=Image.open(f).convert('RGB');im.thumbnail((1121,2400));b=io.BytesIO();im.save(b,'JPEG',quality=80);print('IMG64',base64.b64encode(b.getvalue()).decode())"
+          rm -f *.png; git checkout -q historico_jogos.csv
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
