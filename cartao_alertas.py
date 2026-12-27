@@ -282,9 +282,6 @@ h1{font-family:'Orbitron';font-weight:900;font-size:68px;line-height:1.02;letter
 .rodape>div{flex:1;min-width:0}
 .rodape b{color:#fff;font-weight:700;white-space:nowrap}
 .vazio{height:204px}
-.liga s{text-decoration:none;font-weight:700;font-size:11px;letter-spacing:.1em;line-height:1;padding:2px 8px;margin-left:10px;border-radius:5px;background:rgba(34,227,255,.14)}
-.liga s.ambos{color:#d7ff2e;background:rgba(215,255,46,.16)}.liga s.odds{color:#22e3ff}.liga s.folha{color:#c3cfdb;background:rgba(195,207,219,.16)}
-.card.nf .gv .t b{font-size:27px}
 .card.perto{border-color:rgba(255,196,46,.55)}.card.perto .t b{color:#ffc42e;text-shadow:0 0 14px rgba(255,196,46,.5)}
 .card.perto .bar i{background:#ffc42e;box-shadow:none}.liga u{text-decoration:none;color:#ffc42e;margin-left:10px}
 """.replace("__LARGURA__", str(LARGURA))
@@ -326,14 +323,12 @@ def _cartao(j):
     aviso = '<em>⚠</em>' if j.get("aviso") else ""
     folha = j.get("folha")
     aviso += "<u>· rés-vés</u>" if j.get("perto") else ""
-    e = j.get("escolha")
-    aviso += f'<s class="{e}">{ {"ambos": "Odds + folha", "odds": "Odds", "folha": "Folha"}[e] }</s>' if e else ""
     pbar = max(4, min(100, 100 * j["prob"] / (0.40 if folha else 0.10)))
     col = ("Pelas odds", pc(j["p_odds"]) if j.get("p_odds") else "—") if folha else ("Odd justa", nr(1 / j["prob"]))
     mc, mf = (j.get("mais2_c"), j.get("mais2_f"))
     if mc is None:
         mc, mf = mais2(j["lam_c"], j["lam_f"])
-    return f"""<div class="card{' nf' if folha else ''}{' st' if st else ' perto' if j.get('perto') else ''}">
+    return f"""<div class="card{' st' if st else ' perto' if j.get('perto') else ''}">
   <div class="l1"><div class="liga">{estrela}{html.escape(j['liga'])}{aviso}</div><div class="hora">{html.escape(str(j.get('hora', '')))}</div></div>
   <div class="l2"><div class="eq">{_emblema(j, 'c', j['casa'])}{_nome(j['casa'])}</div><div class="vs">vs</div>
     <div class="eq dir">{_emblema(j, 'f', j['fora'])}{_nome(j['fora'])}</div></div>

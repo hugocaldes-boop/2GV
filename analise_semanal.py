@@ -62,11 +62,11 @@ FICH_ESCAPARAM = os.path.join(PASTA, "gv_escaparam.csv")   # 2GV registados à m
 FICH_MARCADOR = os.path.join(PASTA, "registo_marcador.csv")   # marcadores do 1.º golo (marcador.py)
 FICH_1GV = os.path.join(PASTA, "jogos_1gv.csv")   # jogos em que a casa tinha 1GV (indicados à mão)
 FICH_ESTADOS = os.path.join(PASTA, "registo_estados.csv")
-LIM_FOLHA = (0.65, 0.13)    # filtro dos alertas: BTTS e resultados raros da folha (LIM_BTTS e LIM_RAROS em alertas_futebol.py)
-INICIO_COMPARACAO = "2026-12-28"      # desde quando o alerta sugere jogos pelas odds e pela folha
+LIM_FOLHA = (0.65, 0.13)    # escolha pela folha: BTTS e resultados raros (LIM_BTTS e LIM_RAROS em alertas_futebol.py)
+INICIO_COMPARACAO = "2026-12-28"      # desde quando se comparam os jogos sugeridos pelas odds com os da folha
 LIGAS_COMPARACAO = ("E0", "D1", "D2", "SP1", "P1", "F1", "I1", "T1", "N1")      # sem taças nem Europa: a folha não as calcula
 MIN_EVENTOS_COMPARACAO = 25     # jogos pagos a dobrar em cada método antes de se tirar conclusões
-LIM_FILTRO = 0.05           # 'líder não acaba a ganhar' pelas odds: grupo de comparação no relatório
+LIM_FILTRO = 0.05           # 'líder não acaba a ganhar' pelas odds: filtro dos alertas (LIM_MERCADO_LIDER em alertas_futebol.py)
 PERDA_INICIAL = 0.07        # perda média ao apostar nos 3 resultados antes do jogo (muda com --perda)
 ODD_MIN_REAPOSTA = 1.30     # regra pessoal: não reaposta abaixo disto
 ESCALOES = [(0.0, 0.03), (0.03, 0.04), (0.04, 0.05), (0.05, 0.055), (0.055, 1.0)]
@@ -541,10 +541,10 @@ def relatorio_calibracao(D, pend, L, hoje):
     if pend:
         res.append(f"⚠️ {len(pend)} jogo(s) com 2+ golos de cada lado ainda sem sequência. Ficam de fora, por isso os números reais podem estar subestimados.")
 
-    F, O = D[D.folha.astype(bool)], D[~D.folha.astype(bool)]
-    E = D[D.p2 >= LIM_FILTRO]
+    F, O = D[D.p2 >= LIM_FILTRO], D[~(D.p2 >= LIM_FILTRO)]
+    E = D[D.folha.astype(bool)]
     res.append("")
-    for nome, d in (("Filtro da folha (alertas)", F), (f"Pelas odds ≥{pc(LIM_FILTRO)}", E), (f"Fora do filtro", O)):
+    for nome, d in ((f"Filtro das odds ≥{pc(LIM_FILTRO)} (alertas)", F), ("Pela folha", E), ("Fora do filtro", O)):
         res += _linha_grupo(nome, d)
 
     t1, t2 = _grupo(D, "y1", "p1"), _grupo(D, "y2", "p2")
@@ -619,7 +619,7 @@ def relatorio_calibracao(D, pend, L, hoje):
         det.append("")
         det.append("Jogos com 2GV:")
         for r in ocor.itertuples():
-            dentro = "no filtro" if r.folha else "FORA do filtro"
+            dentro = "no filtro" if r.p2 >= LIM_FILTRO else "FORA do filtro"
             ng = "líder não ganhou" if r.y2 == 1 else ("líder acabou a ganhar" if r.y2 == 0 else "?")
             det.append(f"  {r.data_jogo[8:]}/{r.data_jogo[5:7]} {r.casa}–{r.fora} {r.resultado} · mercado {pc(r.p2)} · {dentro} · {ng}")
     if pend:
@@ -675,14 +675,14 @@ def ler_escaparam():
 
 
 def relatorio_escaparam(h, D, manuais, L, max_linhas=10):
-    """2GV que pagavam a dobrar (líder não ganhou) e estavam fora do filtro da folha, com o resultado do filtro."""
+    """2GV que pagavam a dobrar (líder não ganhou) e estavam fora do filtro das odds, com o resultado do filtro."""
     F = D.dropna(subset=["p2", "y2"])
-    perdidos = F[(F.y2 == 1) & ~F.folha.astype(bool)]
+    perdidos = F[(F.y2 == 1) & (F.p2 < LIM_FILTRO)]
     chave = lambda r: (r.data_jogo, r.casa, r.fora)
     jogos = [(r.data_jogo, r.casa, r.fora, r.resultado, r.p2) for r in perdidos.itertuples()]
     fechados = {chave(r) for r in F.itertuples()}
     prob = {chave(r): p_eventos(r.lc, r.lf)[1] for r in h.itertuples() if pd.notna(r.lc) and pd.notna(r.lf)}
-    dentro = {chave(r) for r in h.itertuples() if passa_folha(r)}
+    dentro = {k for k, p in prob.items() if p >= LIM_FILTRO}
     for r in manuais.itertuples():          # os já fechados no histórico contam pelos dados reais, não pelo registo manual
         p = prob.get(chave(r), float("nan"))
         if chave(r) not in fechados and chave(r) not in dentro:
@@ -690,15 +690,15 @@ def relatorio_escaparam(h, D, manuais, L, max_linhas=10):
     if not jogos:
         return ["🔎 2GV que escaparam: nenhum até agora."]
     jogos.sort(key=lambda j: j[0], reverse=True)
-    out = [f"🔎 2GV que escaparam ao filtro da folha (pagavam a dobrar): {len(jogos)}"]
+    out = [f"🔎 2GV que escaparam ao filtro das odds (pagavam a dobrar): {len(jogos)}"]
     for d, c, f, res, p in jogos[:max_linhas]:
         out.append(f"  {d[8:]}/{d[5:7]} {c}–{f} {res} · " + (f"mercado {pc(p)}" if pd.notna(p) else "sem probabilidade guardada"))
     if len(jogos) > max_linhas:
         out.append(f"  … e mais {len(jogos) - max_linhas}")
-    d = F[F.folha.astype(bool)]
+    d = F[F.p2 >= LIM_FILTRO]
     if len(d):
         k = int(d.y2.sum())
-        out.append(f"Filtro da folha: {len(d)} jogos terminados, {k} a dobrar, {100 * (k * (1 - L) - len(d) * L):+.0f} € "
+        out.append(f"Filtro das odds: {len(d)} jogos terminados, {k} a dobrar, {100 * (k * (1 - L) - len(d) * L):+.0f} € "
                    f"(100 € por jogo, perda de {pc(L)}, sem reapostas).")
     return out
 
