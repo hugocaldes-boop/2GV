@@ -945,8 +945,11 @@ def main():
             if r is None:
                 ignorados.append((j, "sem odds" if hist is None else motivo_ignorado(hist, j.HomeTeam, j.AwayTeam, hoje)))
                 continue
-            analisados += 1
             registos.append(registo_jogo(liga, j, r, hoje))
+            if MODO_FILTRO != "modelo" and not r.get("mercado"):      # o filtro só usa as odds: sem elas, o jogo não foi avaliado
+                ignorados.append((j, "ainda sem odds"))
+                continue
+            analisados += 1
             d = j.get("Date")
             if pd.notna(d):
                 por_dia[d.normalize()] = por_dia.get(d.normalize(), 0) + 1

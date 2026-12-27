@@ -42,7 +42,7 @@ ALIAS = {
     "espanol": "espanyol", "santander": "racing santander", "ein frankfurt": "eintracht frankfurt",
     "m gladbach": "borussia monchengladbach", "dortmund": "borussia dortmund", "leverkusen": "bayer leverkusen",
     "fc koln": "koln", "paris sg": "paris saint germain", "st etienne": "saint etienne", "inter": "internazionale",
-    "verona": "hellas verona", "sp lisbon": "sporting", "sp braga": "braga", "guimaraes": "vitoria guimaraes",
+    "verona": "hellas verona", "rennes": "stade rennais", "la coruna": "deportivo", "sp lisbon": "sporting", "sp braga": "braga", "guimaraes": "vitoria guimaraes",
     "for sittard": "fortuna sittard", "nijmegen": "nec", "psv eindhoven": "psv", "az alkmaar": "az",
     "st gilloise": "union saint gilloise", "buyuksehyr": "istanbul basaksehir", "bayern munich": "bayern munich",
     "hannover": "hannover 96", "kaiserslautern": "kaiserslautern", "braunschweig": "eintracht braunschweig",
