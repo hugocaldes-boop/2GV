@@ -1,9 +1,11 @@
 """Jogadores que, em princípio, não jogam: para a previsão de 1GV das 08:00, antes de haver onzes.
 
 - Premier League: lista de lesionados, castigados e transferidos do Fantasy Premier League (a informação dos clubes).
-- Outras ligas: a ESPN não publica lesões. Usa-se quem foi expulso no último jogo da liga e quem não esteve em nenhuma das
-  últimas CONVOCATORIAS convocatórias. É uma indicação: não apanha castigos por amarelos nem lesões desta semana.
+- Outras ligas: página pública de lesionados e castigados do sportsgambler.com (também amarelos e data prevista de regresso),
+  mais quem não esteve em nenhuma das últimas CONVOCATORIAS convocatórias na ESPN.
+- Se a página falhar, usa-se só a ESPN: convocatórias e expulsos no último jogo.
 Sem dados, ninguém é retirado. O onze oficial (onzes_1gv.py) é que decide."""
+import html
 import re
 
 import pandas as pd
@@ -13,6 +15,10 @@ import marcador as mk
 URL_FPL = "https://fantasy.premierleague.com/api/bootstrap-static/"
 NOMES_FPL = {"Man Utd": "Manchester United", "Man City": "Manchester City", "Spurs": "Tottenham Hotspur",
              "Nott'm Forest": "Nottingham Forest", "Wolves": "Wolverhampton Wanderers"}
+URL_LISTA = "https://www.sportsgambler.com/injuries/football/{}/"
+LISTAS = {"por.1": "portugal-primeira-liga", "esp.1": "spain-la-liga", "ita.1": "italy-serie-a", "ger.1": "germany-bundesliga",
+          "ger.2": "germany-2-bundesliga", "fra.1": "france-ligue-1", "ned.1": "netherlands-eredivisie", "tur.1": "turkey-super-lig",
+          "bel.1": "belgium-first-division-a", "sco.1": "scottish-premiership", "eng.1": "england-premier-league", "eng.2": "england-championship"}
 CONVOCATORIAS = 2
 HIPOTESE_MINIMA = 50        # % de hipótese de jogar (Fantasy): abaixo disto sai da previsão; daqui para cima fica como dúvida
 _CACHE = {}
@@ -65,6 +71,48 @@ def _fpl(equipa, jogadores):
     return out
 
 
+def _ler_lista(liga):
+    """[(equipa, jogador, ícone, motivo, data de regresso)] da página de lesionados da liga, ou None se não der para ler."""
+    if liga not in _CACHE:
+        _CACHE[liga] = None
+        r = mk.requests.get(URL_LISTA.format(LISTAS[liga]), headers=mk.CABECALHOS, timeout=20)
+        if r.status_code == 200:
+            txt = lambda c, b: html.unescape(re.sub(r"<[^>]+>", "", (re.search(rf'<span class="{c}[^"]*">(.*?)</span>', b, re.S) or ["", ""])[1])).strip()
+            L = []
+            for bloco in r.text.split('<div class="injury-block">')[1:]:
+                eq = re.search(r'<h3 class="injuries-title"[^>]*>(.*?)</h3>', bloco, re.S)
+                for linha in bloco.split('<div class="inj-row">')[1:]:
+                    icone = re.search(r'class="inj-type ([\w-]*)', linha)
+                    if eq and txt("inj-player", linha):
+                        L.append((html.unescape(re.sub(r"<[^>]+>", "", eq[1])).strip(), txt("inj-player", linha), icone[1] if icone else "",
+                                  txt("inj-info", linha), txt("inj-return h-sm", linha)))
+            _CACHE[liga] = L or None
+    return _CACHE[liga]
+
+
+def _mesmo_nome(a, b):
+    a, b = _palavras(a), _palavras(b)
+    return bool(a and b) and (a <= b or b <= a or len(a & b) >= 2)
+
+
+def _lista(liga, equipa, jogadores, antes):
+    L = _ler_lista(liga) if liga in LISTAS else None
+    if not L:
+        return None
+    nota, eq = max((mk.parecenca(e, equipa), e) for e in {x[0] for x in L})
+    if nota < 0.85:                         # equipa sem ninguém na lista
+        return {}
+    out, dia = {}, f"{antes:%Y-%m-%d}"
+    for e, nome, icone, info, volta in L:
+        c = [j for j in jogadores if _mesmo_nome(nome, j["nome"])] if e == eq else []
+        if len(c) != 1 or (re.fullmatch(r"\d{4}-\d\d-\d\d", volta) and volta < dia):
+            continue
+        castigo = re.search(r"yellow|red|suspen", info, re.I)
+        data = f", volta a {volta[8:]}/{volta[5:7]}" if re.fullmatch(r"\d{4}-\d\d-\d\d", volta) else ""
+        out[c[0]["id"]] = ("fora", ("castigado" if castigo else "indisponível" if info in ("Other", "") else "lesão") + data)
+    return out
+
+
 def _ultimos_jogos(liga, equipa_id, antes):
     js = mk.get_json(f"{mk.ESPN.format(liga=liga)}/teams/{equipa_id}/schedule", tentativas=2) or {}
     L = []
@@ -77,14 +125,14 @@ def _ultimos_jogos(liga, equipa_id, antes):
     return sorted(L, reverse=True)[:CONVOCATORIAS]
 
 
-def _convocatorias(liga, equipa_id, jogadores, antes):
+def _convocatorias(liga, equipa_id, jogadores, antes, com_expulsos=True):
     from marcadores_hoje import onze
     jogos = _ultimos_jogos(liga, equipa_id, antes)
     if not jogos:
         return None
     out = {}
     dia, id_ = jogos[0]
-    for ev in mk.jogos_espn(liga, dia):
+    for ev in mk.jogos_espn(liga, dia) if com_expulsos else []:
         if ev["id"] == id_:
             for d in ev["golos"]:
                 if d.get("redCard"):
@@ -103,9 +151,13 @@ def ausentes(liga, equipa_id, equipa, jogadores, antes):
     """{id do jogador: ("fora" | "duvida", motivo)}. Nunca falha: sem dados devolve {}."""
     try:
         r = _fpl(equipa, jogadores) if liga == "eng.1" else None
-        if r is None:
-            r = _convocatorias(liga, equipa_id, jogadores, antes)
-        return r or {}
+        if r is not None:
+            return r
+        try:
+            r = _lista(liga, equipa, jogadores, antes)
+        except Exception as ex:
+            print(f"AVISO: não consegui ler a lista de lesionados de {liga} ({type(ex).__name__}); uso só as convocatórias.")
+        return {**(_convocatorias(liga, equipa_id, jogadores, antes, com_expulsos=r is None) or {}), **(r or {})}
     except Exception as ex:
         print(f"AVISO: não consegui ver as ausências de {equipa} ({type(ex).__name__}: {ex}).")
         return {}
