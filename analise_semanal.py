@@ -63,6 +63,9 @@ FICH_MARCADOR = os.path.join(PASTA, "registo_marcador.csv")   # marcadores do 1.
 FICH_1GV = os.path.join(PASTA, "jogos_1gv.csv")   # jogos em que a casa tinha 1GV (indicados à mão)
 FICH_ESTADOS = os.path.join(PASTA, "registo_estados.csv")
 LIM_FOLHA = (0.65, 0.13)    # filtro dos alertas: BTTS e resultados raros da folha (LIM_BTTS e LIM_RAROS em alertas_futebol.py)
+INICIO_COMPARACAO = "2026-12-28"      # desde quando o alerta sugere jogos pelas odds e pela folha
+LIGAS_COMPARACAO = ("E0", "D1", "D2", "SP1", "P1", "F1", "I1", "T1", "N1")      # sem taças nem Europa: a folha não as calcula
+MIN_EVENTOS_COMPARACAO = 25     # jogos pagos a dobrar em cada método antes de se tirar conclusões
 LIM_FILTRO = 0.05           # 'líder não acaba a ganhar' pelas odds: grupo de comparação no relatório
 PERDA_INICIAL = 0.07        # perda média ao apostar nos 3 resultados antes do jogo (muda com --perda)
 ODD_MIN_REAPOSTA = 1.30     # regra pessoal: não reaposta abaixo disto
@@ -499,8 +502,9 @@ def dataset_calibracao(h, g):
             continue
         p2 = p_eventos(r.lc, r.lf)[1] if pd.notna(r.lc) and pd.notna(r.lf) else float("nan")
         linhas.append({"data_jogo": r.data_jogo, "liga": r.liga, "casa": r.casa, "fora": r.fora,
-                       "resultado": r.resultado, "p1": r.p, "p2": p2, "y1": y1, "y2": y2, "folha": passa_folha(r)})
-    return pd.DataFrame(linhas, columns=["data_jogo", "liga", "casa", "fora", "resultado", "p1", "p2", "y1", "y2", "folha"]), pend
+                       "resultado": r.resultado, "p1": r.p, "p2": p2, "y1": y1, "y2": y2, "folha": passa_folha(r),
+                       "so_folha": pd.notna(_num(r.btts)) and passa_folha(r)})
+    return pd.DataFrame(linhas, columns=["data_jogo", "liga", "casa", "fora", "resultado", "p1", "p2", "y1", "y2", "folha", "so_folha"]), pend
 
 
 def _grupo(d, y, p):
@@ -624,6 +628,41 @@ def relatorio_calibracao(D, pend, L, hoje):
         for r in pend:
             det.append(f"  {r.data_jogo} {r.liga} {r.casa}–{r.fora} {r.resultado}")
     return res, det
+
+
+def relatorio_comparacao(D, pend, L):
+    """Odds contra folha, nos mesmos dias e nas mesmas ligas, com os jogos sugeridos por cada método desde INICIO_COMPARACAO."""
+    d0 = INICIO_COMPARACAO
+    out = [f"🆚 Odds contra folha · desde {d0[8:]}/{d0[5:7]}"]
+    C = D[(D.data_jogo >= d0) & D.liga.isin(LIGAS_COMPARACAO)].dropna(subset=["y2", "p2"])
+    if not len(C):
+        return out + ["Ainda não há jogos terminados para comparar."]
+    o, f = C.p2 >= LIM_FILTRO, C.so_folha.astype(bool)
+    be, pagos = L / (1 - L), []
+    for nome, m in (("Odds", o), ("Folha", f), ("Sugeridos pelas duas", o & f), ("Todos os jogos", o | True)):
+        d = C[m]
+        n, k = len(d), int(d.y2.sum())
+        if not n:
+            out.append(f"{nome}: ainda sem jogos")
+            continue
+        ev = 100 * ev_jogo(k / n, L)
+        out.append(f"{nome}: {n} jogo{'' if n == 1 else 's'} · 2GV {int(d.y1.sum())} ({pc(d.y1.mean())}) · pagaram a dobrar {k} ({pc(k / n)}) · "
+                   f"{'+' if ev >= 0 else ''}{nr(ev)} € por 100 €")
+    pagos = [int(C[m].y2.sum()) for m in (o, f)]
+    out.append(f"Para não perder, com perda de {pc(L)}, é preciso pagar a dobrar em {pc(be)} dos jogos.")
+    n_pend = sum(r.data_jogo >= d0 and r.liga in LIGAS_COMPARACAO for r in pend)
+    if n_pend:
+        out.append(f"⚠️ {n_pend} jogo(s) ainda sem a sequência dos golos ficam de fora.")
+    if min(pagos) < MIN_EVENTOS_COMPARACAO:
+        out.append(f"🟡 Ainda é cedo para concluir: só com {MIN_EVENTOS_COMPARACAO} jogos pagos a dobrar em cada método (há {pagos[0]} e {pagos[1]}).")
+    else:                                  # diferença entre os jogos sugeridos só por um dos métodos (os comuns não distinguem nada)
+        a, b = C[o & ~f].y2, C[f & ~o].y2
+        if len(a) and len(b):
+            dif, ep = a.mean() - b.mean(), math.sqrt(a.var(ddof=0) / len(a) + b.var(ddof=0) / len(b))
+            lo, hi = dif - 1.96 * ep, dif + 1.96 * ep
+            out.append("🟢 As odds estão a escolher melhor." if lo > 0 else "🟢 A folha está a escolher melhor." if hi < 0 else
+                       "🟡 A diferença entre os dois ainda pode ser sorte.")
+    return out
 
 
 def ler_escaparam():
@@ -963,6 +1002,7 @@ def main():
 
     resumo, detalhe = relatorio_calibracao(D, pend, L, hoje)
     escaparam = relatorio_escaparam(h, D, ler_escaparam(), L)
+    comparacao = relatorio_comparacao(D, pend, L)
     um_gv = relatorio_1gv(dataset_1gv(h), ler_jogos_1gv(), L, hoje)
     campo = relatorio_campo(g)
     origem = a.estados or os.environ.get("REGISTO_ESTADOS_URL") or (FICH_ESTADOS if os.path.exists(FICH_ESTADOS) else None)
@@ -971,7 +1011,7 @@ def main():
 
     sem_ligacao = [f"{r.data_jogo} {r.casa}–{r.fora} {r.resultado}: {motivo}" for r, motivo in falhas
                    if a.diagnostico or (r.gc >= 2 and r.gf >= 2)]
-    ecran = resumo + [""] + escaparam + [""] + um_gv + [""] + detalhe + ["", "─" * 60] + campo + ["", "─" * 60] + estados
+    ecran = comparacao + [""] + resumo + [""] + escaparam + [""] + um_gv + [""] + detalhe + ["", "─" * 60] + campo + ["", "─" * 60] + estados
     if diverg:
         ecran += ["", "⚠️ Divergências entre a ESPN e o teu registo:"] + [f"  {x}" for x in diverg]
     if a.diagnostico or sem_ligacao:
@@ -980,7 +1020,7 @@ def main():
     if a.telegram:
         from alertas_futebol import enviar_telegram
         extra = (["", "⚠️ Divergências entre a ESPN e o teu registo:"] + diverg) if diverg else []
-        enviar_telegram("\n".join(resumo + [""] + escaparam + [""] + um_gv + [""] + campo + [""] + estados + extra))
+        enviar_telegram("\n".join(comparacao + [""] + resumo + [""] + escaparam + [""] + um_gv + [""] + campo + [""] + estados + extra))
 
 
 if __name__ == "__main__":
