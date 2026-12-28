@@ -46,18 +46,18 @@ data_jogo,hora,liga,casa,fora,evento_espn,jogador,id_jogador,equipa,quota,golos_
 2026-12-26,12:30,E0,Aston Villa,Leeds,401878737,Nicolas Jackson,308524,Aston Villa,0.28,9,15,1.52,1.21,0.1456,6.87,7.55,,Nicolas Jackson,S,2026-12-26,N,S
 2026-12-26,15:00,E0,Everton,Sunderland,401879197,Nilson Angulo,318090,Sunderland,0.115,1,5,0.93,1.54,0.0398,25.15,27.66,,Nilson Angulo,S,2026-12-26,N,S
 2026-12-26,15:00,E0,Ipswich,Brentford,401879196,Keane Lewis-Potter,284490,Brentford,0.154,5,8,1.94,1.12,0.0929,10.76,11.84,,sem golos,N,2026-12-26,N,N
-2026-12-27,15:30,P1,Santa Clara,Estrela,401885351,Fernando,374766,Santa Clara,0.318,3,8,1.51,1.04,0.1733,5.77,6.35,,,,2026-12-26,N,
-2026-12-27,15:30,P1,Santa Clara,Estrela,401885351,Leandro Antonetti,332252,Estrela,0.245,6,12,1.04,1.51,0.0926,10.8,11.88,,,,2026-12-26,N,
-2026-12-27,16:30,E0,Man United,Nott'm Forest,401879195,Bruno Fernandes,124091,Man United,0.291,7,18,1.73,1.29,0.1585,6.31,6.94,,,,2026-12-26,N,
-2026-12-27,16:30,E0,Man United,Nott'm Forest,401879195,Liam Delap,307114,Nott'm Forest,0.256,5,8,1.29,1.73,0.1041,9.61,10.57,,,,2026-12-26,N,
+2026-12-27,15:30,P1,Santa Clara,Estrela,401885351,Fernando,374766,Santa Clara,0.318,3,8,1.51,1.04,0.1733,5.77,6.35,,Pedro Ferreira,N,2026-12-26,N,S
+2026-12-27,15:30,P1,Santa Clara,Estrela,401885351,Leandro Antonetti,332252,Estrela,0.245,6,12,1.04,1.51,0.0926,10.8,11.88,,Pedro Ferreira,N,2026-12-26,N,N
+2026-12-27,16:30,E0,Man United,Nott'm Forest,401879195,Bruno Fernandes,124091,Man United,0.291,7,18,1.73,1.29,0.1585,6.31,6.94,,Youri Tielemans,N,2026-12-26,N,N
+2026-12-27,16:30,E0,Man United,Nott'm Forest,401879195,Liam Delap,307114,Nott'm Forest,0.256,5,8,1.29,1.73,0.1041,9.61,10.57,,Youri Tielemans,N,2026-12-26,N,N
 2026-12-26,17:30,E0,Hull,Liverpool,401878733,Mohamed Belloumi,320417,Hull,0.268,4,14,1.02,2.1,0.0838,11.94,13.13,,Alexis Mac Allister,N,2026-12-26,N,N
-2026-12-27,14:00,E0,Coventry,Chelsea,401878736,Tatsuhiro Sakamoto,302002,Coventry,0.202,3,4,1.16,2.06,0.07,14.29,15.72,,,,2026-12-27,N,
-2026-12-27,14:00,E0,Coventry,Chelsea,401878736,João Pedro,284960,Chelsea,0.322,5,8,2.06,1.16,0.1977,5.06,5.56,,,,2026-12-27,N,
+2026-12-27,14:00,E0,Coventry,Chelsea,401878736,Tatsuhiro Sakamoto,302002,Coventry,0.202,3,4,1.16,2.06,0.07,14.29,15.72,,João Pedro,N,2026-12-27,N,N
+2026-12-27,14:00,E0,Coventry,Chelsea,401878736,João Pedro,284960,Chelsea,0.322,5,8,2.06,1.16,0.1977,5.06,5.56,,João Pedro,S,2026-12-27,N,S
 2026-12-28,18:00,P1,Maritimo,Sp Braga,401885354,Samuel Bamba,355101,Maritimo,0.314,2,6,0.91,1.75,0.1002,9.98,10.98,,,,2026-12-27,N,
 2026-12-28,18:00,P1,Maritimo,Sp Braga,401885354,Pau Víctor,303808,Sp Braga,0.314,7,15,1.75,0.91,0.1921,5.21,5.73,,,,2026-12-27,N,
 2026-12-28,18:45,P1,Gil Vicente,Arouca,401885355,Walace França,382870,Gil Vicente,0.465,4,8,1.45,1.05,0.2475,4.04,4.44,,,,2026-12-27,S,
 2026-12-28,18:45,P1,Gil Vicente,Arouca,401885355,Barbero,5334947,Arouca,0.405,8,17,1.05,1.45,0.1556,6.43,7.07,,,,2026-12-27,S,
 2026-12-28,20:45,P1,Porto,Nacional,401885352,Borja Sainz,292268,Porto,0.347,8,15,3.05,0.6,0.2828,3.54,3.89,,,,2026-12-27,N,
 2026-12-28,20:45,P1,Porto,Nacional,401885352,Allen Obando,347042,Nacional,0.285,1,5,0.6,3.05,0.0454,22.0,24.21,,,,2026-12-27,N,
-2026-12-27,19:00,E0,Crystal Palace,Arsenal,401878735,Darío Osorio,315668,Crystal Palace,0.254,2,4,0.91,2.2,0.071,14.08,15.49,,,,2026-12-27,N,
-2026-12-27,19:00,E0,Crystal Palace,Arsenal,401878735,Kai Havertz,231182,Arsenal,0.191,6,11,2.2,0.91,0.1288,7.77,8.54,,,,2026-12-27,N,
+2026-12-27,19:00,E0,Crystal Palace,Arsenal,401878735,Darío Osorio,315668,Crystal Palace,0.254,2,4,0.91,2.2,0.071,14.08,15.49,,Kai Havertz,N,2026-12-27,N,N
+2026-12-27,19:00,E0,Crystal Palace,Arsenal,401878735,Kai Havertz,231182,Arsenal,0.191,6,11,2.2,0.91,0.1288,7.77,8.54,,Kai Havertz,S,2026-12-27,N,S
