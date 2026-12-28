@@ -109,3 +109,100 @@ data_jogo,liga,casa,fora,resultado,gv,nao_ganhou,sequencia,fonte
 2026-12-14,SP1,Espanol,Celta,1-1,N,N,16' 1-0; 84' 1-1,espn
 2026-12-14,T1,Gaziantep,Besiktas,1-3,N,N,74' 0-1; 78' 0-2; 87' 1-2; 90+3' 1-3,espn
 2026-12-16,G1,Atromitos,AEK,0-3,N,N,57' 0-1; 62' 0-2; 77' 0-3,espn
+2026-12-18,B1,Antwerp,Oud-Heverlee Leuven,1-0,N,N,39' 1-0,espn
+2026-12-18,D1,Bayern Munich,Werder Bremen,2-0,N,N,13' 1-0; 66' 2-0,espn
+2026-12-18,D2,Cottbus,Holstein Kiel,1-0,N,N,86' 1-0,espn
+2026-12-18,D2,Nurnberg,Osnabruck,2-2,N,N,31' 1-0; 62' 1-1; 69' 1-2; 86' 2-2,espn
+2026-12-18,I1,Frosinone,Lazio,2-6,N,N,29' 0-1; 44' 0-2; 46' 0-3; 55' 0-4; 63' 0-5; 64' 0-6; 82' 1-6; 86' 2-6,espn
+2026-12-18,I1,Lecce,Inter,1-5,N,N,15' 0-1; 17' 0-2; 43' 0-3; 55' 1-3; 64' 1-4; 83' 1-5,espn
+2026-12-18,N1,Telstar,Willem II,2-0,N,N,20' 1-0; 23' 2-0,espn
+2026-12-18,T1,Amedspor,Goztep,3-0,N,N,4' 1-0; 10' 2-0; 14' 3-0,espn
+2026-12-18,T1,Kasimpasa,Fenerbahce,0-0,N,N,,espn
+2026-12-19,B1,Beveren,Mechelen,1-1,N,N,29' 0-1; 50' 1-1,espn
+2026-12-19,B1,Cercle Brugge,Waregem,3-3,N,N,32' 1-0; 45' 1-1; 48' 2-1; 54' 2-2; 56' 2-3; 90+3' 3-3,espn
+2026-12-19,B1,Charleroi,Genk,2-3,N,N,34' 0-1; 41' 1-1; 47' 1-2; 56' 1-3; 90' 2-3,espn
+2026-12-19,B1,Lommel SK,RAAL La Louviere,3-3,N,N,39' 1-0; 45+1' 1-1; 48' 2-1; 80' 2-2; 88' 2-3; 90+6' 3-3,espn
+2026-12-19,D1,Augsburg,Paderborn,3-2,N,N,20' 0-1; 62' 1-1; 71' 2-1; 75' 3-1; 82' 3-2,espn
+2026-12-19,D1,Elversberg,Hamburg,1-1,N,N,49' 0-1; 52' 1-1,espn
+2026-12-19,D1,Leverkusen,Ein Frankfurt,4-1,N,N,11' 1-0; 83' 2-0; 88' 3-0; 90' 3-1; 90+2' 4-1,espn
+2026-12-19,D1,Mainz,FC Koln,2-2,S,S,4' 1-0; 11' 2-0; 21' 2-1; 65' 2-2,espn
+2026-12-19,D1,RB Leipzig,Dortmund,2-0,N,N,10' 1-0; 81' 2-0,espn
+2026-12-19,D2,Bochum,Magdeburg,2-3,N,N,46' 0-1; 58' 1-1; 65' 1-2; 68' 2-2; 86' 2-3,espn
+2026-12-19,D2,Karlsruhe,Dresden,3-4,S,N,9' 0-1; 18' 0-2; 26' 1-2; 48' 1-3; 63' 2-3; 75' 3-3; 87' 3-4,espn
+2026-12-19,D2,St Pauli,Hertha,1-4,N,N,7' 0-1; 45+1' 0-2; 69' 1-2; 81' 1-3; 88' 1-4,espn
+2026-12-19,D2,Wolfsburg,Bielefeld,1-1,N,N,19' 0-1; 24' 1-1,espn
+2026-12-19,E0,Bournemouth,Coventry,1-1,N,N,45+1' 1-0; 89' 1-1,espn
+2026-12-19,E0,Brentford,Newcastle,1-4,N,N,4' 1-0; 34' 1-1; 47' 1-2; 51' 1-3; 57' 1-4,espn
+2026-12-19,E0,Leeds,Fulham,3-0,N,N,78' 1-0; 86' 2-0; 90+2' 3-0,espn
+2026-12-19,E0,Liverpool,Tottenham,2-1,N,N,37' 1-0; 55' 1-1; 83' 2-1,espn
+2026-12-19,E0,Man City,Hull,2-1,N,N,42' 1-0; 76' 2-0; 86' 2-1,espn
+2026-12-19,G1,Asteras Tripolis,PAOK,1-2,N,N,43' 0-1; 79' 0-2; 89' 1-2,espn
+2026-12-19,G1,Kifisia,Atromitos,2-1,N,N,36' 0-1; 46' 1-1; 85' 2-1,espn
+2026-12-19,G1,Volos NFC,Levadeiakos,2-2,S,S,7' 0-1; 31' 0-2; 34' 1-2; 43' 2-2,espn
+2026-12-19,I1,Milan,Como,1-1,N,N,40' 1-0; 62' 1-1,espn
+2026-12-19,I1,Roma,Juventus,0-3,N,N,18' 0-1; 42' 0-2; 79' 0-3,espn
+2026-12-19,I1,Sassuolo,Parma,4-1,N,N,40' 0-1; 68' 1-1; 89' 2-1; 90+1' 3-1; 90+6' 4-1,espn
+2026-12-19,N1,Excelsior,AZ Alkmaar,1-3,N,N,3' 1-0; 33' 1-1; 69' 1-2; 85' 1-3,espn
+2026-12-19,N1,For Sittard,Sparta Rotterdam,1-2,N,N,36' 1-0; 64' 1-1; 78' 1-2,espn
+2026-12-19,N1,Utrecht,Heerenveen,0-0,N,N,,espn
+2026-12-19,P1,Alverca,Gil Vicente,0-1,N,N,90+2' 0-1,espn
+2026-12-19,P1,Arouca,Casa Pia,1-1,N,N,4' 0-1; 14' 1-1,espn
+2026-12-19,SC0,Dundee United,Kilmarnock,1-0,N,N,53' 1-0,espn
+2026-12-19,SC0,Hibernian,St Johnstone,2-2,S,S,34' 1-0; 37' 2-0; 80' 2-1; 90+1' 2-2,espn
+2026-12-19,SC0,Motherwell,Dundee,2-0,N,N,37' 1-0; 51' 2-0,espn
+2026-12-19,SC0,St Mirren,Falkirk,2-2,S,S,13' 1-0; 26' 2-0; 56' 2-1; 68' 2-2,espn
+2026-12-19,SP1,Barcelona,Sociedad,3-0,N,N,1' 1-0; 5' 2-0; 51' 3-0,espn
+2026-12-19,SP1,Osasuna,Villarreal,1-3,N,N,5' 1-0; 8' 1-1; 31' 1-2; 35' 1-3,espn
+2026-12-19,SP1,Sevilla,Santander,4-0,N,N,14' 1-0; 34' 2-0; 83' 3-0; 90' 4-0,espn
+2026-12-19,SP1,Valencia,Espanol,0-2,N,N,9' 0-1; 45+1' 0-2,espn
+2026-12-19,T1,Galatasaray,Alanyaspor,1-1,N,N,10' 1-0; 89' 1-1,espn
+2026-12-19,T1,Konyaspor,Eyupspor,1-0,N,N,41' 1-0,espn
+2026-12-20,B1,St Truiden,Kortrijk,5-1,N,N,21' 1-0; 25' 2-0; 52' 3-0; 58' 4-0; 70' 4-1; 76' 5-1,espn
+2026-12-20,B1,St. Gilloise,Club Brugge,2-2,N,N,4' 1-0; 28' 1-1; 32' 2-1; 73' 2-2,espn
+2026-12-20,B1,Standard,Anderlecht,0-2,N,N,31' 0-1; 79' 0-2,espn
+2026-12-20,B1,Westerlo,Gent,3-2,N,N,13' 1-0; 29' 2-0; 71' 3-0; 87' 3-1; 90+2' 3-2,espn
+2026-12-20,D1,Freiburg,Stuttgart,2-1,N,N,16' 1-0; 48' 1-1; 90+4' 2-1,espn
+2026-12-20,D1,Schalke 04,M'gladbach,2-1,N,N,30' 1-0; 50' 1-1; 90+4' 2-1,espn
+2026-12-20,D1,Union Berlin,Hoffenheim,1-5,N,N,6' 0-1; 14' 0-2; 43' 0-3; 64' 0-4; 79' 1-4; 90' 1-5,espn
+2026-12-20,D2,Darmstadt,Greuther Furth,2-0,N,N,8' 1-0; 14' 2-0,espn
+2026-12-20,D2,Hannover,Kaiserslautern,3-1,N,N,11' 1-0; 31' 1-1; 45+13' 2-1; 81' 3-1,espn
+2026-12-20,D2,Heidenheim,Braunschweig,3-2,N,N,21' 0-1; 43' 1-1; 59' 2-1; 63' 3-1; 90+2' 3-2,espn
+2026-12-20,E0,Arsenal,Man United,3-2,N,N,7' 1-0; 32' 2-0; 45+4' 2-1; 49' 3-1; 52' 3-2,espn
+2026-12-20,E0,Brighton,Ipswich,4-0,N,N,36' 1-0; 59' 2-0; 68' 3-0; 82' 4-0,espn
+2026-12-20,E0,Nott'm Forest,Everton,2-1,N,N,42' 1-0; 60' 2-0; 75' 2-1,espn
+2026-12-20,E0,Sunderland,Crystal Palace,2-2,S,S,18' 0-1; 45+3' 0-2; 54' 1-2; 90+5' 2-2,espn
+2026-12-20,G1,Aris,AEK,0-0,N,N,,espn
+2026-12-20,G1,OFI Crete,Kalamata,1-0,N,N,81' 1-0,espn
+2026-12-20,G1,Olympiakos,Panetolikos,4-0,N,N,25' 1-0; 59' 2-0; 61' 3-0; 89' 4-0,espn
+2026-12-20,G1,Panathinaikos,Iraklis,3-1,N,N,48' 1-0; 56' 2-0; 80' 3-0; 90+2' 3-1,espn
+2026-12-20,I1,Atalanta,Napoli,2-2,N,N,15' 0-1; 40' 1-1; 45+1' 1-2; 65' 2-2,espn
+2026-12-20,I1,Fiorentina,Bologna,1-3,N,N,12' 1-0; 51' 1-1; 66' 1-2; 87' 1-3,espn
+2026-12-20,I1,Genoa,Udinese,0-2,N,N,68' 0-1; 77' 0-2,espn
+2026-12-20,I1,Torino,Cagliari,1-0,N,N,31' 1-0,espn
+2026-12-20,I1,Venezia,Monza,1-2,N,N,21' 1-0; 28' 1-1; 63' 1-2,espn
+2026-12-20,N1,Cambuur,Groningen,1-2,N,N,51' 1-0; 59' 1-1; 81' 1-2,espn
+2026-12-20,N1,Feyenoord,Twente,1-4,N,N,9' 1-0; 55' 1-1; 65' 1-2; 71' 1-3; 77' 1-4,espn
+2026-12-20,N1,Go Ahead Eagles,Ajax,0-0,N,N,,espn
+2026-12-20,N1,Nijmegen,Den Haag,3-0,N,N,18' 1-0; 73' 2-0; 76' 3-0,espn
+2026-12-20,N1,PSV Eindhoven,Zwolle,1-0,N,N,52' 1-0,espn
+2026-12-20,P1,Estrela,Maritimo,1-1,N,N,29' 0-1; 47' 1-1,espn
+2026-12-20,P1,Nacional,Moreirense,1-1,N,N,2' 0-1; 71' 1-1,espn
+2026-12-20,P1,Santa Clara,Guimaraes,1-1,N,N,63' 0-1; 90+6' 1-1,espn
+2026-12-20,SC0,Aberdeen,Celtic,0-3,N,N,29' 0-1; 35' 0-2; 81' 0-3,espn
+2026-12-20,SC0,Rangers,Hearts,4-1,N,N,14' 1-0; 19' 2-0; 55' 3-0; 56' 4-0; 77' 4-1,espn
+2026-12-20,SP1,Alaves,Elche,2-0,N,N,59' 1-0; 71' 2-0,espn
+2026-12-20,SP1,Celta,Ath Madrid,0-2,N,N,45+2' 0-1; 84' 0-2,espn
+2026-12-20,SP1,Getafe,Levante,1-0,N,N,90+1' 1-0,espn
+2026-12-20,SP1,La Coruna,Real Madrid,0-3,N,N,20' 0-1; 65' 0-2; 78' 0-3,espn
+2026-12-20,SP1,Vallecano,Malaga,3-2,N,N,3' 0-1; 23' 1-1; 50' 2-1; 52' 3-1; 82' 3-2,espn
+2026-12-20,T1,Besiktas,Rizespor,3-0,N,N,44' 1-0; 50' 2-0; 74' 3-0,espn
+2026-12-20,T1,Genclerbirligi,Corum,2-1,N,N,19' 1-0; 22' 1-1; 54' 2-1,espn
+2026-12-20,T1,Samsunspor,Gaziantep,1-1,N,N,29' 1-0; 89' 1-1,espn
+2026-12-21,E0,Chelsea,Aston Villa,0-2,N,N,9' 0-1; 37' 0-2,espn
+2026-12-21,P1,Famalicao,Porto,3-4,S,N,15' 0-1; 26' 1-1; 30' 1-2; 45+2' 1-3; 50' 2-3; 60' 3-3; 66' 3-4,espn
+2026-12-21,P1,Rio Ave,Benfica,2-5,N,N,11' 1-0; 19' 1-1; 32' 1-2; 58' 1-3; 65' 1-4; 84' 2-4; 86' 2-5,espn
+2026-12-21,SP1,Ath Bilbao,Betis,2-1,N,N,10' 0-1; 49' 1-1; 66' 2-1,espn
+2026-12-21,T1,Trabzonspor,Kocaelispor,0-1,N,N,90+5' 0-1,espn
+2026-12-22,P1,Sp Braga,Academico Viseu,3-2,N,N,44' 1-0; 69' 1-1; 76' 2-1; 90' 2-2; 90+4' 3-2,espn
+2026-12-22,P1,Sp Lisbon,Estoril,3-1,N,N,36' 0-1; 49' 1-1; 62' 2-1; 75' 3-1,espn
+2026-12-23,G1,Olympiakos,AEK,1-1,N,N,20' 1-0; 90+7' 1-1,espn
