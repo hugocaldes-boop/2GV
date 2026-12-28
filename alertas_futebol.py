@@ -103,7 +103,7 @@ MODO_FILTRO = "mercado_lider"   # "folha" | "mercado_lider" | "mercado_2gv" | "m
 # Um jogo só compensa se a perda inicial for menor que p / (1 + p): p = 5% -> 4,8%; p = 5,5% -> 5,2%; p = 6% -> 5,7%.
 # Se mudares estes dois limites, muda também LIM_FILTRO e LIM_ESTRELA em analise_semanal.py.
 LIM_MERCADO_LIDER = 0.05
-LIM_ESTRELA_LIDER = 0.05   # ⭐ = chega ao filtro; os outros cartões só completam os TOP_DIA melhores de hoje
+LIM_ESTRELA_LIDER = 0.05   # ⭐ = chega ao filtro (com TOP_DIA > 0, os cartões sem ⭐ só completam a lista de hoje)
 # --- os dois limites seguintes só são usados em MODO_FILTRO = "mercado_2gv" ---
 # Teste 4 do backtest (6066 jogos): 2GV real estimado = 4,7% na base; top 10% do mercado = 7,0%; top 5% (>= 0,064) = 7,6%;
 # top 2% (>= 0,072) = 10,3%. O filtro antigo ficou em 5,1% (igual à base). Equilíbrio sem reaposta = 11,1%.
@@ -122,7 +122,7 @@ ENVIAR_SE_VAZIO = True  # envia mensagem mesmo sem jogos que cumpram os critéri
 # Formato do alerta no Telegram: "imagem" = cartões (cartao_alertas.py, 1 imagem por dia, 10 jogos cada); se a imagem falhar,
 # o robô envia o texto. "texto" = só texto. "ambos" = imagem e texto.
 FORMATO_ALERTA = "imagem"
-TOP_DIA = 5             # só nos modos "mercado_lider" e "mercado_2gv": hoje mostra sempre os N mais prováveis (0 = só os do filtro)
+TOP_DIA = 0             # 0 = só os jogos do filtro; N = hoje completa até aos N mais prováveis (modos "mercado_lider" e "mercado_2gv")
 H2H_EPOCAS = 8          # épocas para trás ao procurar os últimos jogos entre as duas equipas (H2H)
 
 # Modo --auto. Regras (horas do Reino Unido = Lisboa):
@@ -883,7 +883,7 @@ def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
     if MODO_FILTRO == "folha":
         subtitulo = f"Modelo da folha · 2GV ≥ {LIM_RAROS * 100:g}% e BTTS ≥ {LIM_BTTS * 100:g}%"
     elif MODO_FILTRO == "mercado_lider":
-        subtitulo = f"Os mais prováveis primeiro · equipa a +2 que não ganha · ⭐ = {lim * 100:g}% ou mais".replace(".", ",")
+        subtitulo = f"Os mais prováveis primeiro · equipa a +2 que não ganha · {'⭐ = ' if TOP_DIA else 'só jogos com '}{lim * 100:g}% ou mais".replace(".", ",")
     elif MODO_FILTRO == "mercado_2gv":
         subtitulo = f"Os mais prováveis primeiro · 2GV pelo mercado · ⭐ = {lim_estrela * 100:g}% ou mais".replace(".", ",")
     else:
@@ -896,6 +896,8 @@ def enviar_imagens(dias_alertas, vazios, outros, hoje, so_guardar):
         n_f = sum(cumpre(r) for _, _, r in lista)
         legenda = (f"📅 {nome_dia(d, hoje)}: {'o mais provável' if len(lista) == 1 else f'os {len(lista)} mais prováveis'} "
                    f"de {pl(n_an)}, {n_f} com {lim * 100:g}% ou mais.")
+        if n_f == len(lista):
+            legenda = f"📅 {nome_dia(d, hoje)}: {pl(n_f)} com {lim * 100:g}% ou mais, de {n_an} analisado{'' if n_an == 1 else 's'}."
         if MODO_FILTRO == "folha":
             n_p = len(lista) - n_f
             legenda = (f"📅 {nome_dia(d, hoje)}: {pl(n_an)} analisado{'' if n_an == 1 else 's'}, {n_f} no filtro"
@@ -1116,7 +1118,9 @@ def main():
         except Exception as e:           # a imagem nunca pode impedir o alerta: se falhar, vai o texto
             print(f"AVISO: não consegui gerar/enviar a imagem ({type(e).__name__}: {e}); envio o texto.")
     if enviar and not args.sem_telegram and (dias_alertas or outros or ENVIAR_SE_VAZIO) and (not enviado_img or FORMATO_ALERTA == "ambos"):
-        enviar_telegram(texto)
+        enviar_telegram(texto if dias_alertas or outros or MODO_FILTRO != "mercado_lider" else
+                        f"⚽ 2GV · {hoje:%d/%m/%Y}: sem jogos para sugerir\n" + "\n".join(vazios)
+                        + f"\n\nSó aviso quando um jogo tem {LIM_MERCADO_LIDER:.0%} ou mais.")
     if args.auto:
         if upload is not None:
             registar_upload(estado, upload)
