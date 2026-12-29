@@ -45,14 +45,14 @@ LIGAS_MARCADOR = {   # código football-data.co.uk -> (código ESPN, nome)
 TACAS = {"ITSC": ("ita.super_cup", "ita.1", "Supertaça de Itália")}
 DIAS_A_FRENTE = 1          # 0 = só hoje; 1 = hoje e amanhã
 PESO_GOLOS = 0.5           # quota do jogador: 50% golos + 50% remates à baliza
-MIN_QUOTA = 0.40           # só jogadores com pelo menos 40% dos golos/remates da equipa
+MIN_QUOTA = 0.32           # ⭐: só jogadores com pelo menos 32% dos golos/remates da equipa (1 em cada 9 escolhidos; antes 40%, com a conta antiga)
 MIN_PROB = 0.0             # probabilidade mínima de marcar o 1.º golo do jogo (0 = desligado, para incluir
                            # jogadores de equipas que não são favoritas)
 MIN_JOGOS_JOGADOR = 4      # jogos do jogador (titular = 1, suplente = 0,35); só enquanto não há onze oficial
 # Quem jogou pouco tem números pouco fiáveis (1 golo em 2 jogos parece muito). Por isso, à quota de cada jogador juntam-se JOGOS_NORMAL
 # jogos com a parte normal dos golos da equipa para um titular da sua posição.
 # Teste de 29/12/2026 (4662 jogos de 2025 e 2026, 7 campeonatos, só com o que se sabia antes de cada jogo): quando a equipa abriu o
-# marcador, foi o escolhido entre os titulares em 27,3% das vezes, contra 25,2% com a conta antiga (esta época: 30,3% contra 27,5%).
+# marcador, foi o escolhido entre os titulares em 27,4% das vezes, contra 25,2% com a conta antiga (esta época: 30,3% contra 27,5%).
 JOGOS_NORMAL = 8
 QUOTA_POSICAO = {"G": 0.0, "D": 0.037, "M": 0.086, "F": 0.204}         # posição geral do jogador (plantel da ESPN)
 QUOTA_POSICAO_ONZE = {"G": 0.0, "D": 0.031, "M": 0.093, "F": 0.228}    # posição em que joga neste onze
