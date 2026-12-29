@@ -28,7 +28,21 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          cat > /tmp/col.py <<'X'
+          import json,pandas as pd
+          import onzes_1gv as oz, marcador as mk, ausencias
+          comp,liga,_=oz.competicao("E0")
+          ev=mk.ligar("Tottenham","Brighton",mk.jogos_espn(comp,pd.Timestamp("2026-12-29")));print("PRE",ev)
+          xi=oz.onze(comp,ev["id"])
+          for i,n in((ev["casa_id"],"Tottenham"),(ev["fora_id"],"Brighton")):
+              t=mk.quotas(mk.plantel(liga,i));x=xi.get(i,{})
+              aus=ausencias.ausentes(liga,i,n,t,pd.Timestamp(ev["data"]))
+              print("PRE",n,"no onze:",sum(x.values()),"lista:",len(x))
+              for p in t[:9]:print("RES",n,p["nome"],"quota",round(p["quota"],3),"golos",p["golos"],"rem.baliza",p["remates_baliza"],"titular",x.get(p["id"]),"aus",aus.get(p["id"]),{k:v for k,v in p.items() if k not in("nome","quota","golos","remates_baliza","id")})
+
+          X
+          cp /tmp/col.py . && python -u col.py; rm -f col.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
