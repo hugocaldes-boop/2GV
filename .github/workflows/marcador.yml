@@ -28,23 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/col.py <<'X'
-          import json,lzma,base64
-          from concurrent.futures import ThreadPoolExecutor as P
-          import marcador as mk
-          from datetime import date
-          def t(l):
-              j=mk.get_json(mk.ESPN.format(liga=l)+"/teams") or {};return [(l,str(x["team"]["id"])) for x in j["sports"][0]["leagues"][0]["teams"]]
-          with P(8) as ex:
-              E=[z for l in ["eng.1","esp.1","ger.1","ita.1","fra.1","por.1","ned.1"] for z in t(l)]
-              D={p["id"]:p["posicao"] for r in ex.map(lambda x:mk.plantel(*x),E) for p in r}
-          import collections;print("RES equipas",len(E),"jogadores",len(D),collections.Counter(D.values()))
-          b=base64.b64encode(lzma.compress(json.dumps(D).encode())).decode()
-          for i in range(0,len(b),20000):print("DADOS",b[i:i+20000])
-
-          X
-          cp /tmp/col.py . && python -u col.py; rm -f col.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
