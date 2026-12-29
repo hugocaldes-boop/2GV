@@ -28,19 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/col.py <<'X'
-          import requests,json
-          u="https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/summary?event=401879186"
-          j=requests.get(u,timeout=20).json();print("PRE",list(j))
-          for r in j["rosters"]:
-              print("PRE",r["team"]["id"],r.get("formation"))
-              for p in r["roster"][:3]+r["roster"][-2:]:print("RES",json.dumps({k:v for k,v in p.items() if k!="athlete"})[:1500],p["athlete"].get("displayName"))
-          u="https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=20251201-20251231&limit=300"
-          j=requests.get(u,timeout=20).json();print("PRE",len(j["events"]),json.dumps(j["events"][0]["competitions"][0].get("details",[])[:1])[:900])
-
-          X
-          cp /tmp/col.py . && python -u col.py; rm -f col.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
