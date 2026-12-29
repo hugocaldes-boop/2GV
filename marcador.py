@@ -48,7 +48,14 @@ PESO_GOLOS = 0.5           # quota do jogador: 50% golos + 50% remates à baliza
 MIN_QUOTA = 0.40           # só jogadores com pelo menos 40% dos golos/remates da equipa
 MIN_PROB = 0.0             # probabilidade mínima de marcar o 1.º golo do jogo (0 = desligado, para incluir
                            # jogadores de equipas que não são favoritas)
-MIN_JOGOS_JOGADOR = 4      # jogos do jogador (titular = 1, suplente = 0,35)
+MIN_JOGOS_JOGADOR = 4      # jogos do jogador (titular = 1, suplente = 0,35); só enquanto não há onze oficial
+# Quem jogou pouco tem números pouco fiáveis (1 golo em 2 jogos parece muito). Por isso, à quota de cada jogador juntam-se JOGOS_NORMAL
+# jogos com a parte normal dos golos da equipa para um titular da sua posição.
+# Teste de 29/12/2026 (4662 jogos de 2025 e 2026, 7 campeonatos, só com o que se sabia antes de cada jogo): quando a equipa abriu o
+# marcador, foi o escolhido entre os titulares em 27,3% das vezes, contra 25,2% com a conta antiga (esta época: 30,3% contra 27,5%).
+JOGOS_NORMAL = 8
+QUOTA_POSICAO = {"G": 0.0, "D": 0.037, "M": 0.086, "F": 0.204}         # posição geral do jogador (plantel da ESPN)
+QUOTA_POSICAO_ONZE = {"G": 0.0, "D": 0.031, "M": 0.093, "F": 0.228}    # posição em que joga neste onze
 MIN_GOLOS_EQUIPA = 6       # equipas com menos golos na época ainda não têm dados suficientes
 QUOTA_MAXIMA = 0.65        # limite (protege contra jogadores com poucos jogos e muitos golos)
 MARGEM_VALOR = 1.10        # odd mínima para apostar = odd justa x 1,10 (10% de folga para os erros do modelo)
@@ -161,8 +168,19 @@ def plantel(liga_espn, equipa_id):
     return jogadores
 
 
-def quotas(jogadores):
-    """Quota de cada jogador nos golos/remates à baliza da equipa, por jogo em que joga."""
+def zona(posicao):
+    """Posição da ESPN no onze (CD-L, AM-R, CF, ...) -> G, D, M ou F."""
+    p = str(posicao or "").upper()
+    if p == "G":
+        return "G"
+    if p.startswith(("F", "CF", "LF", "RF", "ST", "RCF", "LCF")):
+        return "F"
+    return "M" if "M" in p or p in ("LW", "RW") else "D"
+
+
+def quotas(jogadores, onze=None):
+    """Parte dos golos/remates à baliza da equipa que é de cada jogador, por jogo em que joga, puxada para o normal da posição.
+    onze: {id: posição} dos titulares, se já se souber; nesse caso só devolve esses."""
     if not jogadores:
         return []
     jogos_eq = max(j["jogos"] for j in jogadores) or 0
@@ -174,10 +192,11 @@ def quotas(jogadores):
     for j in jogadores:
         titular = max(j["jogos"] - j["suplente"], 0)
         jogos_j = titular + 0.35 * j["suplente"]
-        if jogos_j < MIN_JOGOS_JOGADOR or (j["golos"] + j["remates_baliza"]) == 0:
+        if j["id"] not in onze if onze is not None else jogos_j < MIN_JOGOS_JOGADOR:
             continue
-        q_g = (j["golos"] / jogos_j) / (golos_eq / jogos_eq)
-        q_r = (j["remates_baliza"] / jogos_j) / (rb_eq / jogos_eq)
+        normal = QUOTA_POSICAO_ONZE[zona(onze[j["id"]])] if onze and onze[j["id"]] else QUOTA_POSICAO.get(j["posicao"], QUOTA_POSICAO["M"])
+        q_g = (j["golos"] / (golos_eq / jogos_eq) + JOGOS_NORMAL * normal) / (jogos_j + JOGOS_NORMAL)
+        q_r = (j["remates_baliza"] / (rb_eq / jogos_eq) + JOGOS_NORMAL * normal) / (jogos_j + JOGOS_NORMAL)
         q = min(PESO_GOLOS * q_g + (1 - PESO_GOLOS) * q_r, QUOTA_MAXIMA)
         out.append(dict(j, quota=q, golos_equipa=golos_eq, jogos_equipa=jogos_eq))
     return sorted(out, key=lambda x: -x["quota"])

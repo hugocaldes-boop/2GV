@@ -94,15 +94,16 @@ def analisar(r, reg):
     ev = mk.ligar(r.casa, r.fora, mk.jogos_espn(comp, dia))
     if ev is None:
         return None
-    xi = onze(comp, ev["id"])
+    posicoes = {}
+    xi = onze(comp, ev["id"], posicoes)
     ids = (ev["casa_id"], ev["fora_id"])
     if any(sum(xi.get(i, {}).values()) < 11 for i in ids):      # só com os 11 titulares das duas equipas
         return None
     lam = golos_esperados(r, reg)
     equipas = []
     for eq_id, nome, le, la in ((ids[0], r.casa, *(lam or (None, None))), (ids[1], r.fora, *((lam or (None, None))[::-1]))):
-        lista = mk.quotas(mk.plantel(liga, eq_id))
-        lista = ausencias.com_regressos(liga, eq_id, [p for p in lista if xi[eq_id].get(p["id"])], pd.Timestamp(ev["data"]))
+        titulares = {i: posicoes.get(i, "") for i, joga in xi[eq_id].items() if joga}
+        lista = ausencias.com_regressos(liga, eq_id, mk.quotas(mk.plantel(liga, eq_id), titulares), pd.Timestamp(ev["data"]))
         titulares = [dict(p, prob=mk.prob_primeiro(le, la, p["quota"]) if lam else None) for p in lista]
         antes = reg[reg.equipa == nome]
         fora = [x for x in antes.itertuples() if not xi[eq_id].get(str(x.id_jogador))]

@@ -54,10 +54,11 @@ FUSO = ZoneInfo("Europe/Lisbon")
 # =====================================================================
 
 
-def onze(liga_espn, evento_id):
+def onze(liga_espn, evento_id, posicoes=None):
     """Onze oficial do jogo na ESPN: {id_equipa: {id_jogador: True (titular) / False (suplente)}}.
     Dicionário vazio se o onze ainda não foi divulgado (normalmente sai ~1 hora antes do jogo).
-    Quem não está na lista (lesionado, suspenso, não convocado) não joga."""
+    Quem não está na lista (lesionado, suspenso, não convocado) não joga.
+    posicoes: dicionário a preencher com a posição de cada titular neste onze ({id_jogador: "CF", "AM-L", ...})."""
     js = get_json(f"{ESPN.format(liga=liga_espn)}/summary?event={evento_id}") or {}
     out = {}
     for eq in js.get("rosters") or []:
@@ -66,6 +67,8 @@ def onze(liga_espn, evento_id):
             at = r.get("athlete") or {}
             if at.get("id"):
                 jogadores[str(at["id"])] = bool(r.get("starter"))
+                if posicoes is not None and r.get("starter"):
+                    posicoes[str(at["id"])] = (r.get("position") or {}).get("abbreviation", "")
         if jogadores:
             out[str((eq.get("team") or {}).get("id", ""))] = jogadores
     return out
