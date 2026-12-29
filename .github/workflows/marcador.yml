@@ -28,21 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/col.py <<'X'
-          import json,pandas as pd
-          import previsao_1gv as pv, onzes_1gv as oz
-          J=pd.read_csv("jogos_1gv.csv",dtype=str).fillna("")
-          b=J[J.data_jogo=="2026-12-30"].merge(oz.ler_jogos_1gv()[oz.CHAVE+["perda"]],on=oz.CHAVE)
-          for r in b.itertuples():
-              a=pv.prever(r,pd.DataFrame(columns=pv.mk.COLUNAS_REGISTO));c=oz.contas(r,a)
-              print("PRE",r.casa,r.fora,c["p"],c["perda"],c["limite"])
-              for e in a["equipas"]:
-                  for k,p in enumerate(e["titulares"]):
-                      print("RES",json.dumps(dict(casa=r.casa,fora=r.fora,equipa=e["nome"],k=k,jogador=p["nome"],quota=round(p["quota"],3),golos_jogador=int(p["golos"]),lam_equipa=round(e["le"],2),p_primeiro=round(p["prob"],4),duv=e["duvida"] if k==0 else "",ret=e["retirados"]),ensure_ascii=False))
-
-          X
-          cp /tmp/col.py . && python -u col.py; rm -f col.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
