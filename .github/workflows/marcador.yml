@@ -28,7 +28,57 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          cat > /tmp/col.py <<'X'
+          import sys;sys.path.insert(0,".")
+          import requests,time,json,lzma,base64,collections
+          from concurrent.futures import ThreadPoolExecutor as P
+          L=["eng.1","esp.1","ger.1","ita.1","fra.1","por.1","ned.1"]
+          B="https://site.api.espn.com/apis/site/v2/sports/soccer/"
+          S=requests.Session();S.mount("https://",requests.adapters.HTTPAdapter(pool_maxsize=10))
+          def g(u):
+              for t in range(3):
+                  try:
+                      r=S.get(u,headers={"User-Agent":"Mozilla/5.0"},timeout=25)
+                      if r.status_code==200:return r.json()
+                  except Exception:pass
+                  time.sleep(1+2*t)
+          def sb(x):
+              l,e=x;o=[]
+              for ev in (g(f"{B}{l}/scoreboard?limit=1000&dates={e}") or {}).get("events",[]):
+                  try:
+                      if not ev["status"]["type"]["completed"]:continue
+                      c=ev["competitions"][0];q={z["homeAway"]:z for z in c["competitors"]};G=[]
+                      for d in c.get("details",[]):
+                          if d.get("scoringPlay") and not d.get("shootout"):
+                              a=(d.get("athletesInvolved") or [{}])[0]
+                              G.append([d["clock"]["value"],str(d["team"]["id"]),str(a.get("id","")),int(bool(d.get("ownGoal"))),int(bool(d.get("penaltyKick")))])
+                      o.append([l,e,str(ev["id"]),ev["date"][:10],str(q["home"]["team"]["id"]),str(q["away"]["team"]["id"]),int(q["home"]["score"]),int(q["away"]["score"]),sorted(G)])
+                  except Exception:pass
+              return o
+          def su(m):
+              j=g(f"{B}{m[0]}/summary?event={m[2]}") or {};R=[]
+              for r in j.get("rosters") or []:
+                  T=[]
+                  for p in r.get("roster") or []:
+                      a=p.get("athlete") or {}
+                      if not a.get("id"):continue
+                      s={x["name"]:x.get("value") or 0 for x in p.get("stats") or []}
+                      st=int(bool(p.get("starter")));sb_=int(bool(p.get("subbedIn")) or s.get("subIns",0)>0)
+                      T.append([str(a["id"]),(p.get("position") or {}).get("abbreviation","") if st else "",st,sb_,int(s.get("totalGoals",0)),int(s.get("shotsOnTarget",0)),int(s.get("totalShots",0))])
+                  R.append([str(r["team"]["id"]),T])
+              return m+[R]
+          t0=time.time()
+          with P(8) as ex:
+              M=[z for o in ex.map(sb,[(l,e) for l in L for e in (2025,2026)]) for z in o]
+              print("RES jogos",len(M),round(time.time()-t0),collections.Counter((m[0],m[1]) for m in M))
+              D=list(ex.map(su,M))
+          print("RES sem onze",sum(len(d[-1])<2 or not d[-1][0][1] for d in D),"seg",round(time.time()-t0),"golos nao batem",sum(len(d[8])!=d[6]+d[7] for d in D))
+          b=base64.b64encode(lzma.compress(json.dumps(D,separators=(",",":")).encode())).decode();print("RES b64",len(b))
+          for i in range(0,len(b),20000):print("DADOS",b[i:i+20000])
+
+          X
+          cp /tmp/col.py . && python -u col.py; rm -f col.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
