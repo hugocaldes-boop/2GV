@@ -30,7 +30,8 @@ FICHEIRO = os.path.join(PASTA, "odds_pinnacle.csv")
 HISTORICO = os.path.join(PASTA, "historico_jogos.csv")
 API = "https://api.the-odds-api.com/v4/sports"
 FUSO = ZoneInfo("Europe/Lisbon")
-RESERVA = 20                    # créditos que ficam sempre por gastar
+CUSTO = 2                       # créditos por campeonato: 1X2 e golos
+RESERVA = 8                     # créditos que ficam sempre por gastar
 CHAVE = ["data_jogo", "casa", "fora"]
 COLUNAS = CHAVE + ["hora", "liga", "odd_1", "odd_x", "odd_2", "linha", "mais", "menos", "pin_lam_c", "pin_lam_f", "robo_lam_c", "robo_lam_f",
                    "odds_de", "registado_em"]
@@ -111,7 +112,7 @@ def registar(agora):
         return
     novos, resta = [], pedir("/")[1]                 # a lista de campeonatos não gasta créditos e diz quantos restam
     for liga, jogos in H.groupby("liga"):
-        if resta is not None and resta < RESERVA:
+        if resta is not None and resta - CUSTO < RESERVA:
             print(f"AVISO: só restam {resta} créditos; os outros campeonatos ficam por registar.")
             break
         try:
