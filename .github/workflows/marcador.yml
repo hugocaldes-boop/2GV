@@ -28,7 +28,19 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          cat > /tmp/col.py <<'X'
+          import pandas as pd,onzes_1gv as oz,previsao_1gv as pv,marcador as mk
+          from datetime import datetime
+          pv.time.sleep=lambda s:None
+          L=pv.preparar(oz.jogos_de_hoje(datetime.now(oz.FUSO)));pv.registar_marcadores(L,False)
+          R=mk.ler_registo();R=R[R.data_jogo=="2026-12-30"]
+          for r in R.itertuples():print("PRE",r.casa,r.equipa,r.jogador,r.id_jogador,r.evento_espn,r.quota,r.lam_equipa,r.p_primeiro)
+          C,_,_=mk.analisar_dia(pd.Timestamp("2026-12-30"));n=len(mk.ler_registo())
+          R2=mk.guardar_registo(mk.ler_registo(),C);x=R2[R2.data_jogo=="2026-12-30"];print("PRE linhas 30/12",len(R),"->",len(x))
+
+          X
+          cp /tmp/col.py . && python -u col.py; rm -f col.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
