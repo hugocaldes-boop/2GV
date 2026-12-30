@@ -28,16 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/col.py <<'X'
-          import pandas as pd,io,requests
-          for u in ("https://www.football-data.co.uk/fixtures.csv","https://www.football-data.co.uk/mmz4281/2627/E0.csv","https://www.football-data.co.uk/mmz4281/2627/P1.csv"):
-              r=requests.get(u,timeout=30,headers={"User-Agent":"Mozilla/5.0"});d=pd.read_csv(io.StringIO(r.content.decode("utf-8-sig","replace")))
-              c=[x for x in d.columns if x.startswith("PS") or x.startswith("P>") or x.startswith("P<")]
-              print("PRE",u[-20:],r.status_code,len(d),"Pinnacle:",{x:int(d[x].notna().sum()) for x in c},"casas:",sorted({x[:-1] for x in d.columns if x.endswith("H") and len(x)<7}))
-
-          X
-          cp /tmp/col.py . && python -u col.py; rm -f col.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
