@@ -49,7 +49,7 @@ def prever(r, reg):
                 duvida = ", ".join(x for x in ((aus[q[0]["id"]][1] if q[0]["id"] in aus else ""), q[0].get("regresso", "")) if x) if q else ""
                 equipas.append({"nome": nome, "le": le, "la": la, "nao_titular": [], "retirados": retirados, "duvida": duvida,
                                 "titulares": [dict(p, prob=mk.prob_primeiro(le, la, p["quota"]), em_duvida=p["id"] in aus) for p in q]})
-            return {"lam": lam, "equipas": equipas, "comp": comp[0], "ids": (ev["casa_id"], ev["fora_id"])}
+            return {"lam": lam, "equipas": equipas, "evento": ev["id"], "comp": comp[0], "ids": (ev["casa_id"], ev["fora_id"])}
     except Exception as ex:
         print(f"AVISO: {r.casa}–{r.fora} sem dados da ESPN ({type(ex).__name__}: {ex}); uso o registo.")
     return oz.previsto(r, reg, "")
@@ -108,6 +108,26 @@ def registar(dia, agora, com_git):
     print("AVISO: não consegui guardar no repositório que a previsão foi enviada.")
 
 
+def registar_marcadores(L, com_git):
+    """O registo_marcador.csv fica com os marcadores desta previsão. Commit à parte do anterior: se falhar, a previsão não volta a ser enviada."""
+    for _ in range(3):
+        if com_git:
+            oz.git("pull", "--rebase")
+        for r, a, _ in L:
+            oz.atualizar_registo(r, a)
+        if not com_git:
+            return
+        oz.git("add", mk.FICHEIRO_REGISTO)
+        if oz.git("diff", "--cached", "--quiet").returncode == 0:
+            return
+        oz.git("commit", "-m", "1GV: marcadores da previsão no registo")
+        if oz.git("push").returncode == 0:
+            return
+        oz.git("reset", "--hard", "HEAD~1")          # alguém gravou entretanto: tira só este commit e recomeça
+        time.sleep(5)
+    print("AVISO: não consegui guardar os marcadores da previsão no registo.")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--git", action="store_true")
@@ -136,8 +156,10 @@ def main():
     if ja_enviada(dia) or not jogos:
         print("Previsão já enviada." if ja_enviada(dia) else "Sem jogos de 1GV por começar hoje.")
         return
-    enviar(preparar(jogos), agora)
+    L = preparar(jogos)
+    enviar(L, agora)
     registar(dia, agora, a.git)
+    registar_marcadores(L, a.git)
 
 
 if __name__ == "__main__":

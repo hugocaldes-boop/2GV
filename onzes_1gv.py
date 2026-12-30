@@ -6,7 +6,7 @@ Alerta de 1GV com os onzes oficiais: quando sai o onze de um jogo de jogos_1gv.c
 O GitHub atrasa as tarefas agendadas (costumam correr de hora a hora, mas chegam a falhar várias horas). Por isso, cada execução que encontre
 um jogo a começar nos próximos JANELA_MIN minutos fica à espera e vê de INTERVALO_S em INTERVALO_S segundos se o onze já saiu.
 
-Se o marcador registado de manhã não for titular, é trocado no registo_marcador.csv pelo melhor titular (sempre antes do jogo).
+O registo_marcador.csv fica com os marcadores deste alerta, em vez dos da previsão da manhã (sempre antes do jogo).
 Os jogos já avisados ficam em onzes_enviados.csv.
 
 Os jogos que começam à mesma hora vão num só alerta (uma imagem com todos; com mais de 3 jogos, várias imagens na mesma mensagem).
@@ -107,7 +107,7 @@ def analisar(r, reg):
         titulares = [dict(p, prob=mk.prob_primeiro(le, la, p["quota"]) if lam else None) for p in lista]
         antes = reg[reg.equipa == nome]
         fora = [x for x in antes.itertuples() if not xi[eq_id].get(str(x.id_jogador))]
-        equipas.append({"nome": nome, "le": le, "la": la, "titulares": titulares[:2], "regressos": any(p.get("regresso") for p in titulares),
+        equipas.append({"nome": nome, "le": le, "la": la, "titulares": titulares[:2],
                         "nao_titular": [f"{x.jogador} ({'no banco' if str(x.id_jogador) in xi[eq_id] else 'fora da convocatória'})"
                                         for x in fora]})
     return {"evento": ev["id"], "comp": comp, "ids": ids, "equipas": equipas, "lam": lam}
@@ -254,8 +254,8 @@ def mensagem_sem_onze(r, reg, motivo):
 
 
 def atualizar_registo(r, a):
-    """Fica registado o marcador titular de cada equipa: acrescenta o que faltar e troca quem não joga."""
-    if not a["lam"]:
+    """Fica registado, por equipa, só o marcador enviado (na previsão da manhã e depois no alerta com o onze)."""
+    if not a["lam"] or not a.get("evento"):          # sem a ESPN, os marcadores enviados já são os do registo
         return
     R = mk.ler_registo().reindex(columns=mk.COLUNAS_REGISTO).fillna("")
     for e in a["equipas"]:
@@ -263,7 +263,7 @@ def atualizar_registo(r, a):
             continue
         p = e["titulares"][0]
         deste = (R.data_jogo == r.data_jogo) & (R.casa == r.casa) & (R.fora == r.fora) & (R.equipa == e["nome"])
-        if deste.any() and not e["nao_titular"] and not e["regressos"]:
+        if list(R.id_jogador[deste]) == [str(p["id"])] and abs(float(R.quota[deste].iloc[0]) - p["quota"]) < 0.0006:
             continue
         R = R[~deste]
         nova = {"data_jogo": r.data_jogo, "hora": r.hora, "liga": r.liga, "casa": r.casa, "fora": r.fora, "evento_espn": a["evento"],

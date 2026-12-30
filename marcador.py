@@ -68,6 +68,8 @@ PASTA = os.path.dirname(os.path.abspath(__file__))
 FICHEIRO_REGISTO = os.path.join(PASTA, "registo_marcador.csv")
 FICHEIRO_1GV = os.path.join(PASTA, "jogos_1gv.csv")
 FICHEIRO_ENVIADOS = os.path.join(PASTA, "onzes_enviados.csv")      # escrito pelo onzes_1gv.py
+FICHEIRO_PREVISAO = os.path.join(PASTA, "previsao_enviada.csv")    # escrito pelo previsao_1gv.py
+FICHEIRO_JOGOS_1GV = os.path.join(PASTA, "jogos_1gv.csv")
 COLUNAS_REGISTO = ["data_jogo", "hora", "liga", "casa", "fora", "evento_espn", "jogador", "id_jogador", "equipa",
                    "quota", "golos_jogador", "remates_baliza_jogador", "lam_equipa", "lam_adversario",
                    "p_primeiro", "odd_justa", "odd_minima", "odd_casa", "primeiro_marcador", "acertou", "registado_em",
@@ -405,6 +407,13 @@ def guardar_registo(R, C):
             jogo = ["data_jogo", "casa", "fora"]
             enviados = set(map(tuple, pd.read_csv(FICHEIRO_ENVIADOS, dtype=str)[jogo].values))
             novos = novos[[tuple(x) not in enviados for x in novos[jogo].values]]
+        # enviada a previsão das 08:00, valem os marcadores dela (sem lesionados) até sair o onze
+        if os.path.exists(FICHEIRO_PREVISAO) and os.path.exists(FICHEIRO_JOGOS_1GV):
+            dias = set(pd.read_csv(FICHEIRO_PREVISAO, dtype=str).data_jogo)
+            lista = set(map(tuple, pd.read_csv(FICHEIRO_JOGOS_1GV, dtype=str)[["data_jogo", "casa", "fora"]].values))
+            ja = set(map(tuple, R[["data_jogo", "casa", "fora", "equipa"]].values)) if len(R) else set()
+            novos = novos[[not (x[0] in dias and tuple(x[:3]) in lista and tuple(x) in ja)
+                           for x in novos[["data_jogo", "casa", "fora", "equipa"]].values]]
         R = pd.concat([R, novos], ignore_index=True)
     R = R.reindex(columns=COLUNAS_REGISTO).fillna("")
     R.to_csv(FICHEIRO_REGISTO, index=False, encoding="utf-8")
