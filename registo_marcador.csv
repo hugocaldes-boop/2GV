@@ -87,3 +87,7 @@ data_jogo,hora,liga,casa,fora,evento_espn,jogador,id_jogador,equipa,quota,golos_
 2026-12-30,20:15,E0,Aston Villa,Liverpool,401879194,Alexander Isak,235662,Liverpool,0.266,7,21,1.7,1.68,0.129,7.75,8.53,,Pau Torres,N,2026-12-30,N,N
 2026-12-30,20:15,E0,Ipswich,Chelsea,401879189,Chuba Akpom,181092,Ipswich,0.219,1,2,1.06,1.99,0.0725,13.8,15.17,,Moisés Caicedo,N,2026-12-30,N,N
 2026-12-30,20:15,E0,Ipswich,Chelsea,401879189,Morgan Rogers,265653,Chelsea,0.153,6,17,1.99,1.06,0.0951,10.51,11.56,,Moisés Caicedo,N,2026-12-30,N,S
+2027-01-01,16:30,KSA,Al-Nassr,Al-Hilal,401900840,Cristiano Ronaldo,22774,Al-Nassr,0.288,12,24,1.15,1.6,0.1127,8.88,9.76,,,,2027-01-01,N,
+2027-01-01,16:30,KSA,Al-Nassr,Al-Hilal,401900840,Ollie Watkins,198825,Al-Hilal,0.267,11,24,1.6,1.15,0.1456,6.87,7.56,,,,2027-01-01,N,
+2027-01-01,20:00,E0,Leeds,Everton,401879182,Dominic Calvert-Lewin,197717,Leeds,0.295,10,21,1.4,0.8,0.1672,5.98,6.58,,,,2027-01-01,N,
+2027-01-01,20:00,E0,Leeds,Everton,401879182,Thierno Barry,301166,Everton,0.293,7,17,0.8,1.4,0.0948,10.55,11.6,,,,2027-01-01,N,
