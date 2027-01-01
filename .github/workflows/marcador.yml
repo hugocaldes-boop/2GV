@@ -28,7 +28,23 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          cat > /tmp/col.py <<'X'
+          import subprocess,sys
+          subprocess.run([sys.executable,"-m","pip","-q","install","playwright"],check=True)
+          from playwright.sync_api import sync_playwright
+          F='function lerPagina() {\n  const linhas = [];\n  const visitar = no => {\n    for (const f of no.childNodes) {\n      if (f.nodeType === 3) { const t = f.textContent.replace(/\\s+/g, " ").trim(); if (t) linhas.push(t); }\n      else if (f.nodeType === 1 && !["SCRIPT", "STYLE", "NOSCRIPT", "INPUT", "TEXTAREA", "SVG", "svg"].includes(f.tagName)) {\n        const e = getComputedStyle(f);\n        if (e.display === "none" || e.visibility === "hidden") continue;\n        visitar(f.shadowRoot || f);\n      }\n    }\n  };\n  if (document.body) visitar(document.body);\n  const odd = t => /^\\d{1,3}[.,]\\d{1,2}$/.test(t);\n  const privado = t => /€|@|saldo|balance|conta|ol[áa],|bem-vindo/i.test(t) || t.length > 80;\n  const usar = new Set();\n  linhas.forEach((t, i) => {\n    if (!odd(t)) return;\n    let n = 0;\n    for (let j = i; j < Math.min(i + 8, linhas.length); j++) if (odd(linhas[j])) n++;\n    if (n >= 3) for (let j = Math.max(0, i - 7); j < Math.min(i + 8, linhas.length); j++) usar.add(j);\n  });\n  const blocos = [];\n  let antes = -2;\n  [...usar].sort((a, b) => a - b).forEach(i => {\n    if (!privado(linhas[i])) blocos.push((i > antes + 1 && blocos.length ? "\\n" : "") + linhas[i]);\n    antes = i;\n  });\n  return { texto: blocos.join("\\n"), odds: [...usar].filter(i => odd(linhas[i])).length };\n}'
+          with sync_playwright() as p:
+              b=p.chromium.launch(channel="chrome")
+              for u in("https://www.placard.pt/apostas/sports/soccer/competitions/454902/matches","https://www.solverde.pt/apostas/sports/soccer/competitions/454902/matches"):
+                  g=b.new_page(user_agent="Mozilla/5.0 (compatible; odds-check/1.0)",locale="pt-PT",viewport={"width":1300,"height":900})
+                  try:
+                      g.goto(u,timeout=25000);g.wait_for_timeout(6000);r=g.evaluate("("+F+")()");print("PRE",u,r["odds"],r["texto"].replace("\n"," / ")[:900])
+                  except Exception as e:print("PRE",u,str(e)[:150])
+              b.close()
+
+          X
+          cp /tmp/col.py . && python -u col.py; rm -f col.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
