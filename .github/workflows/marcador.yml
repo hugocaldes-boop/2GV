@@ -28,7 +28,29 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          cat > /tmp/col.py <<'X'
+          import subprocess,re,sys
+          subprocess.run([sys.executable,"-m","pip","-q","install","playwright"],check=True)
+          from playwright.sync_api import sync_playwright
+          def P(*a):print("PRE",*a)
+          with sync_playwright() as p:
+              b=p.chromium.launch(channel="chrome")
+              def ab(u,w=5000):
+                  g=b.new_page(user_agent="Mozilla/5.0 (compatible; odds-check/1.0)",locale="pt-PT",viewport={"width":1300,"height":2400});r=g.goto(u,timeout=25000);g.wait_for_timeout(w);return g
+              for u in("https://www.solverde.pt/termos-e-condicoes","https://www.placard.pt/termos-e-condicoes"):
+                  try:
+                      g=ab(u,4000);t=re.sub(r"\s+"," "," ".join(f.inner_text("body") for f in g.frames));P("==",u,len(t))
+                      for m in list(re.finditer(r"robot|robô|\bbots?\b|automatiz|autom[aá]tic|scrap|extra[çc]|recolh|base de dados|propriedade intelectual|inteligência artificial",t,re.I))[:14]:P("..",t[max(0,m.start()-130):m.end()+170])
+                  except Exception as e:P(u,type(e).__name__)
+              g=ab("https://www.solverde.pt/apostas/sports/soccer",7000);h=g.content()
+              for k in("1GV","2GV","antecipado"):
+                  x=[h[max(0,m.start()-160):m.end()+80].replace("\n"," ") for m in re.finditer(k,h)];P(k,len(x),x[:2])
+              g=ab("https://www.solverde.pt/promocoes",6000);t=re.sub(r"\s*\n\s*"," / ",g.inner_text("body"));P("promo",[t[max(0,m.start()-150):m.end()+250] for m in re.finditer("antecipado|vantagem|primeiro golo",t,re.I)][:4]);P([x for x in g.eval_on_selector_all("a[href]","e=>e.map(x=>x.getAttribute('href'))") if "promo" in x][:30])
+              b.close()
+
+          X
+          cp /tmp/col.py . && python -u col.py; rm -f col.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
