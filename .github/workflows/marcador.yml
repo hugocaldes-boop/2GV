@@ -28,7 +28,27 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
+        run: |
+          cat > /tmp/col.py <<'X'
+          import subprocess,re,sys
+          subprocess.run([sys.executable,"-m","pip","-q","install","playwright"],check=True)
+          from playwright.sync_api import sync_playwright
+          def P(*a):print("PRE",*a)
+          with sync_playwright() as p:
+              b=p.chromium.launch(channel="chrome")
+              for u in("https://www.placard.pt/","https://www.solverde.pt/apostas"):
+                  g=b.new_page(user_agent="Mozilla/5.0 (compatible; odds-check/1.0)",locale="pt-PT",viewport={"width":1300,"height":1600});js=[]
+                  g.on("response",lambda r:js.append((r.status,r.url[:150])) if "json" in r.headers.get("content-type","") else None)
+                  try:
+                      r=g.goto(u,timeout=30000);g.wait_for_timeout(8000);t=g.inner_text("body")
+                      P("==",u,r.status,g.url,len(t));P(re.sub(r"\s*\n\s*"," / ",t)[:1800])
+                      L=g.eval_on_selector_all("a[href]","e=>[...new Set(e.map(x=>x.getAttribute('href')))]")
+                      P("links",[x for x in L if re.search("fute|apost|despor|sport|termo|condi",x,re.I)][:25]);P("json",js[:12])
+                  except Exception as e:P(u,type(e).__name__,str(e)[:200])
+              b.close()
+
+          X
+          cp /tmp/col.py . && python -u col.py; rm -f col.py
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
