@@ -42,7 +42,7 @@ LIGAS_MARCADOR = {   # código football-data.co.uk -> (código ESPN, nome)
 }
 # Taças que não estão no fixtures.csv: código -> (competição na ESPN, campeonato de onde vêm os números dos jogadores, nome).
 # Só entram os jogos indicados em jogos_1gv.csv com este código e com as odds 1X2.
-TACAS = {"ITSC": ("ita.super_cup", "ita.1", "Supertaça de Itália")}
+TACAS = {"ITSC": ("ita.super_cup", "ita.1", "Supertaça de Itália"), "KSA": ("ksa.1", "ksa.1", "Liga da Arábia Saudita")}
 DIAS_A_FRENTE = 1          # 0 = só hoje; 1 = hoje e amanhã
 PESO_GOLOS = 0.5           # quota do jogador: 50% golos + 50% remates à baliza
 MIN_QUOTA = 0.32           # ⭐: só jogadores com pelo menos 32% dos golos/remates da equipa (1 em cada 9 escolhidos; antes 40%, com a conta antiga)
