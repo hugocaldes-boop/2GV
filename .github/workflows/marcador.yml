@@ -28,20 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/col.py <<'X'
-          import requests,json
-          from concurrent.futures import ThreadPoolExecutor as T
-          L="eng.1 ger.1 ger.2 esp.1 por.1 fra.1 ita.1 tur.1 ned.1 uefa.champions uefa.europa uefa.europa.conf".split()
-          def f(l):
-              try:
-                  r=requests.get(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{l}/teams?limit=200",timeout=20).json()
-                  return l,[(t["team"]["displayName"],t["team"].get("shortDisplayName","")) for t in r["sports"][0]["leagues"][0]["teams"]]
-              except Exception as e:return l,str(e)[:100]
-          for l,t in T(6).map(f,L):print("PRE",json.dumps([l,t],ensure_ascii=False))
-
-          X
-          cp /tmp/col.py . && python -u col.py; rm -f col.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
