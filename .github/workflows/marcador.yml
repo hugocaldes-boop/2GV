@@ -28,25 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/col.py <<'X'
-          import marcador as mk,onzes_1gv as oz,pandas as pd
-          ult=None
-          for d in pd.date_range("2026-12-01","2027-01-02"):
-              for ev in mk.jogos_espn("ita.1",d):
-                  i=ev["casa_id"] if "rosinone" in ev["casa"] else ev["fora_id"] if "rosinone" in ev["fora"] else None
-                  if not i:continue
-                  s=mk.get_json(mk.ESPN.format(liga="ita.1")+f"/summary?event={ev['id']}");ult=(i,s)
-                  for r in s.get("rosters",[]):
-                      if str(r["team"]["id"])!=str(i):continue
-                      a=[(p["athlete"]["displayName"],"titular" if p.get("starter") else "entrou" if p.get("subbedIn") else "banco",[(x["abbreviation"],x.get("displayValue")) for x in p.get("stats",[]) if x["abbreviation"] in("G","SHOT","ST")]) for p in r.get("roster",[])]
-                      print("PRE",d.date(),ev["casa"],"-",ev["fora"],"RAI",[x for x in a if "aimondo" in x[0]],"| avancados",[x[:2] for x in a if any(k in x[0] for k in("obcek","Ghedj","Kvern","Calv"))],"| onze",[x[0] for x in a if x[1]=="titular"])
-          if ult:
-              print("PRE lesoes",[(t.get("team",{}).get("displayName"),[(x["athlete"]["displayName"],x.get("status"),x.get("details",{}).get("returnDate")) for x in t.get("injuries",[])]) for t in ult[1].get("injuries",[])])
-              q=mk.quotas(mk.plantel("ita.1",ult[0]))[:4];print("PRE",[{k:v for k,v in p.items()} for p in q])
-
-          X
-          cp /tmp/col.py . && python -u col.py; rm -f col.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
