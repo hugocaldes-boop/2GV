@@ -28,27 +28,7 @@ jobs:
           python-version: "3.12"
       - run: pip install pandas numpy requests
       - name: Correr primeiro marcador
-        run: |
-          cat > /tmp/col.py <<'X'
-          import requests,re
-          from concurrent.futures import ThreadPoolExecutor as T
-          H={"User-Agent":"Mozilla/5.0 (compatible; odds-check/1.0)"}
-          def f(d):
-              o=[]
-              for p in("/robots.txt","/"):
-                  try:
-                      r=requests.get("https://"+d+p,headers=H,timeout=20);t=r.text
-                      o.append(f"{p} {r.status_code} {len(t)} {r.url[:70]} srv={r.headers.get('server','')}")
-                      if p!="/" and r.ok and "<html" not in t.lower():o.append(" | ".join(x.strip() for x in t.splitlines() if re.match(r"(?i)user-agent|disallow|allow|crawl",x.strip()))[:1100])
-                      elif p=="/":
-                          m=re.search(r"<title>(.*?)</title>",t,re.S);o.append("titulo="+(m.group(1).strip()[:90] if m else "-"))
-                  except Exception as e:o.append(f"{p} {type(e).__name__}")
-              return d,o
-          for d,o in T(8).map(f,["www.estorilsolcasinos.pt","www.lebull.pt","www.bwin.pt","www.betano.pt","www.betclic.pt","www.solverde.pt","www.placard.pt"]):
-              for x in o:print("PRE",d,x)
-
-          X
-          cp /tmp/col.py . && python -u col.py; rm -f col.py
+        run: python marcador.py ${{ inputs.diagnostico && '--diagnostico' || '--sem-telegram' }}   # só regista: o aviso sai com o onze (onzes_1gv.py)
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
